@@ -1,4 +1,4 @@
-/* Public Thanksgiving reservation page.
+/* Public Christmas reservation page.
    Reads turkeyInventory only. Names and phones are written on create and
    are never read back here. Nothing is emailed or texted. */
 const firebaseConfig = {
