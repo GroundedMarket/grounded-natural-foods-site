@@ -2,8 +2,69 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
+const Expirations = require("./expirations.js");
 
 const root = __dirname;
+
+function entry(id, date, extra) {
+  return Object.assign({
+    id: id,
+    upc: "012345678905",
+    brand: "Organic Valley",
+    description: "Whole milk",
+    date: date,
+    count: 1,
+    done: false,
+    crossedOff: false,
+  }, extra);
+}
+
+test("removing one same-day duplicate leaves the other entry", () => {
+  const items = [
+    entry("doc-a", "2026-12-04"),
+    entry("doc-b", "2026-12-04"),
+    entry("doc-c", "2026-12-05"),
+  ];
+  const left = Expirations.removeOne(items, "doc-a");
+  assert.deepEqual(left.map((item) => item.id), ["doc-b", "doc-c"]);
+  assert.equal(items.length, 3);
+  const sharedId = [
+    entry("same", "2026-12-04"),
+    entry("same", "2026-12-04"),
+  ];
+  assert.deepEqual(Expirations.removeOne(sharedId, "same").map((item) => item.id), ["same"]);
+});
+
+test("a stored id cannot make two expiration documents the same record", () => {
+  const first = Expirations.withDocumentId("doc-a", {
+    id: "012345678905-2026-12-04",
+    upc: "012345678905",
+    date: "2026-12-04",
+  });
+  const second = Expirations.withDocumentId("doc-b", {
+    id: "012345678905-2026-12-04",
+    upc: "012345678905",
+    date: "2026-12-04",
+  });
+  assert.equal(first.id, "doc-a");
+  assert.equal(second.id, "doc-b");
+  assert.deepEqual(Expirations.removeOne([first, second], first.id).map((item) => item.id), ["doc-b"]);
+});
+
+test("the day on screen lists each entry once, including a past day", () => {
+  const items = [
+    entry("doc-a", "2026-12-01"),
+    entry("doc-b", "2026-12-01"),
+    entry("doc-c", "2026-11-20"),
+    entry("doc-d", "2026-12-04"),
+  ];
+  const past = Expirations.sectionsForCategory(items, "2026-12-01", "2026-12-04");
+  assert.deepEqual(past.day.map((item) => item.id), ["doc-a", "doc-b"]);
+  assert.deepEqual(past.overdue.map((item) => item.id), ["doc-c"]);
+  const today = Expirations.sectionsForCategory(items, "2026-12-04", "2026-12-04");
+  assert.deepEqual(today.day.map((item) => item.id), ["doc-d"]);
+  assert.deepEqual(today.overdue.map((item) => item.id), ["doc-a", "doc-b", "doc-c"]);
+});
 
 test("expiration rules let any staff member edit and only management delete", () => {
   const rules = fs.readFileSync(path.join(root, "firestore.rules"), "utf8");
@@ -49,7 +110,13 @@ test("employees can edit and flag an expiration, and only management can delete"
   assert.match(save, /i\.aisles = aisleDraft/);
   const remove = app.slice(app.indexOf("function deleteExpItem(id)"), app.indexOf("function expirationActorName"));
   assert.match(remove, /if \(!canManageExpirations\(\)\) return/);
-  assert.match(remove, /deleteExpItemDoc\(id\)/);
+  assert.match(remove, /Expirations\.removeOne\(db\.expirationItems, removed\.id\)/);
+  assert.match(remove, /deleteExpItemDoc\(removed\.id\)/);
+  assert.equal(remove.includes("upc"), false);
+  assert.equal(remove.includes(".date"), false);
+  const listener = app.slice(app.indexOf("function bindRecordCollection"), app.indexOf("function bindOrdersCollection"));
+  assert.match(listener, /expirationItems/);
+  assert.match(listener, /Expirations\.withDocumentId\(d\.id, d\.data\(\)\)/);
   const docDelete = app.slice(app.indexOf("function deleteExpItemDoc"), app.indexOf("function saveEditExpItem"));
   assert.match(docDelete, /\.delete\(\)/);
   const flag = app.slice(app.indexOf("function toggleFlag"), app.indexOf("function applyCustomMarkdown"));
