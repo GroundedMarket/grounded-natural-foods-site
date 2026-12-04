@@ -510,7 +510,13 @@ function bindDoc(name, applyFn, seedPayload) {
 function bindRecordCollection(name, applyArray) {
   fsdb.collection(name).onSnapshot(
     (snap) => {
-      applyArray(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      applyArray(
+        snap.docs.map((d) =>
+          name === "expirationItems"
+            ? Expirations.withDocumentId(d.id, d.data())
+            : { id: d.id, ...d.data() }
+        )
+      );
       failedFirestoreListeners.delete(name);
       loadedRecordCollections.add(name);
       afterFirestoreUpdate();
@@ -5102,20 +5108,21 @@ function openExpDayModal(dateISO, filterMode) {
 
 function categoryBoxHTML(cat) {
   const items = categoryItems(cat.id);
-  const overdue = items.filter((i) => expirationOverdue(i));
   const offset = catDayOffset[cat.id] || 0;
   const viewDate = isoDate(addDays(new Date(), offset));
   const viewLabel =
     offset === 0 ? "Today" : new Date(viewDate + "T00:00").toDateString();
 
+  const sections = Expirations.sectionsForCategory(items, viewDate, todayISO());
+  const overdueRows = sections.overdue;
+  const dayItems = sections.day;
   let inner = "";
-  if (overdue.length) {
-    inner += `<div class="day-group"><div class="day-label" style="color:var(--red-flag)">PAST DUE</div>${overdue
+  if (overdueRows.length) {
+    inner += `<div class="day-group"><div class="day-label" style="color:var(--red-flag)">PAST DUE</div>${overdueRows
       .map((i) => expItemRow(i, true, true))
       .join("")}</div>`;
   }
 
-  const dayItems = items.filter((i) => i.date === viewDate);
   inner += carouselNavHTML({
     prevLabel: "← Prev Day",
     nextLabel: "Next Day →",
@@ -5127,7 +5134,7 @@ function categoryBoxHTML(cat) {
   });
   inner += `<div class="day-group">${
     dayItems.length
-      ? dayItems.map((i) => expItemRow(i, false)).join("")
+      ? dayItems.map((i) => expItemRow(i, expirationOverdue(i))).join("")
       : '<p class="empty-note">Nothing expiring this day.</p>'
   }</div>`;
 
@@ -5219,7 +5226,7 @@ function canManageExpirations() {
 // alongside done so a document that only has one of them still shows the
 // strikethrough everyone already sees.
 function expirationIsCrossedOff(item) {
-  return !!(item && (item.done || item.crossedOff));
+  return Expirations.isCrossedOff(item);
 }
 function expirationOverdue(item) {
   return !!(item && item.date < todayISO() && !expirationIsCrossedOff(item));
@@ -5328,9 +5335,12 @@ function saveEditExpItem(id) {
 }
 function deleteExpItem(id) {
   if (!canManageExpirations()) return;
+  if (!id) return;
   if (!confirm("Delete this expiration entry? This cannot be undone.")) return;
-  db.expirationItems = db.expirationItems.filter((x) => x.id !== id);
-  deleteExpItemDoc(id);
+  const removed = db.expirationItems.find((x) => x && x.id === id);
+  if (!removed) return;
+  db.expirationItems = Expirations.removeOne(db.expirationItems, removed.id);
+  deleteExpItemDoc(removed.id);
   closeModal();
   renderPortalBody();
 }
