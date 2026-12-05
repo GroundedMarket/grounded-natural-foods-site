@@ -2639,6 +2639,11 @@ function inspectProduceItem(id) {
     }
     <p class="evidence-price">$${p.price} / ${escHtml(p.unit)}</p>
     <p class="evidence-desc">${p.organic ? "Organic" : "Conventional"}</p>
+    ${
+      ProduceSeason.isInSeason(p)
+        ? `<p class="evidence-desc">In season</p>`
+        : ""
+    }
     <div class="modal-actions"><button class="btn outline" onclick="closeModal()">Close</button></div>
   </div>`);
 }
@@ -3960,13 +3965,25 @@ function renderProduceList(targetId, editable) {
   const deals = db.produceDeals;
   wrap.innerHTML = deals
     .map((p, i) => {
+      const inSeason = ProduceSeason.isInSeason(p);
       const grip = editable
         ? `<button type="button" class="produce-drag-handle" aria-label="Drag ${escHtmlAttr(
             p.name
           )} to a new spot" title="Drag to reorder" onpointerdown="produceDragStart(event)"><span aria-hidden="true">⋮⋮</span></button>`
         : "";
+      const seasonToggle = editable
+        ? `<label class="produce-in-season"><input type="checkbox" ${
+            inSeason ? "checked" : ""
+          } onchange="toggleProduceInSeason(this.closest('.produce-admin-row').dataset.produceId, this.checked)" aria-label="Mark ${escHtmlAttr(
+            p.name
+          )} in season"> In season</label> `
+        : "";
+      const stamp =
+        !editable && inSeason
+          ? `<span class="ledger-season ledger-stampin" aria-hidden="true">In<br>season</span>`
+          : "";
       const actions = editable
-        ? `<span class="produce-admin-actions"><button type="button" class="btn small outline produce-move-up" onclick="moveProduceDeal(this.closest('.produce-admin-row').dataset.produceId,-1)" ${
+        ? `<span class="produce-admin-actions">${seasonToggle}<button type="button" class="btn small outline produce-move-up" onclick="moveProduceDeal(this.closest('.produce-admin-row').dataset.produceId,-1)" ${
             i === 0 ? "disabled" : ""
           } title="Move up" aria-label="Move ${escHtmlAttr(
             p.name
@@ -3984,7 +4001,7 @@ function renderProduceList(targetId, editable) {
         ? `data-produce-id="${escHtmlAttr(p.id)}"`
         : `onclick="inspectProduceItem('${p.id}')" style="cursor:pointer" role="button" tabindex="0" aria-label="Inspect ${escHtmlAttr(
             p.name
-          )}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();inspectProduceItem('${
+          )}${inSeason ? ", in season" : ""}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();inspectProduceItem('${
             p.id
           }')}"`;
       return `
@@ -4007,6 +4024,7 @@ function renderProduceList(targetId, editable) {
           : "<span></span>"
       }
       ${actions}
+      ${stamp}
     </div>`;
     })
     .join("");
@@ -9112,7 +9130,7 @@ function triggerBlobDownload(blob, filename) {
    ============================================================ */
 function produceAdminHTML() {
   return `<h2 class="section-title">Produce Deals <button class="btn" onclick="addProduceFlow()">+ Add Deal</button></h2>
-    <p class="produce-order-note" id="produce-order-note">Drag a deal by the grip, or tap Up and Down, to change the order customers see on the website.</p>
+    <p class="produce-order-note" id="produce-order-note">Drag a deal by the grip, or tap Up and Down, to change the order customers see on the website. Check In season to put that stamp on a deal.</p>
     <div id="produce-admin-list" aria-describedby="produce-order-note"></div>`;
 }
 function uploadProduceImage(inputEl) {
@@ -9144,6 +9162,7 @@ function addProduceFlow() {
     <div class="field"><label>Price</label><input type="text" id="pd-price" placeholder="2.49"></div>
     <div class="field"><label>Unit</label><input type="text" id="pd-unit" placeholder="lb, pk, ea."></div>
     <div class="toggle-row"><label><input type="checkbox" id="pd-organic"> Organic (unchecked = Conventional)</label></div>
+    <div class="toggle-row"><label><input type="checkbox" id="pd-in-season"> In season</label></div>
     <div class="field"><label>Icon</label><input type="hidden" id="pd-icon" value=""><div id="pd-icon-picker" class="icon-picker"></div></div>
     <div class="field"><label>Photo (optional)</label><input type="file" accept="image/*" id="pd-img-file"></div>
     <div class="modal-actions"><button class="btn" onclick="saveProduce()">Save</button></div>`);
@@ -9159,6 +9178,7 @@ async function saveProduce() {
     price: document.getElementById("pd-price").value.trim(),
     unit: document.getElementById("pd-unit").value.trim(),
     organic: document.getElementById("pd-organic").checked,
+    inSeason: document.getElementById("pd-in-season").checked,
     img,
     icon: (document.getElementById("pd-icon") || {}).value || "",
   };
@@ -9187,6 +9207,9 @@ function editProduceDeal(id) {
     <div class="toggle-row"><label><input type="checkbox" id="pd-organic" ${
       p.organic ? "checked" : ""
     }> Organic (unchecked = Conventional)</label></div>
+    <div class="toggle-row"><label><input type="checkbox" id="pd-in-season" ${
+      ProduceSeason.isInSeason(p) ? "checked" : ""
+    }> In season</label></div>
     ${
       p.img
         ? `<img src="${p.img}" class="produce-img" style="margin-bottom:8px" id="pd-img-preview">`
@@ -9212,6 +9235,7 @@ async function updateProduce(id) {
   p.price = document.getElementById("pd-price").value.trim();
   p.unit = document.getElementById("pd-unit").value.trim();
   p.organic = document.getElementById("pd-organic").checked;
+  p.inSeason = document.getElementById("pd-in-season").checked;
   p.icon = (document.getElementById("pd-icon") || {}).value || "";
   const fileEl = document.getElementById("pd-img-file");
   if (fileEl.files && fileEl.files[0]) {
@@ -9228,12 +9252,25 @@ async function updateProduce(id) {
       price: p.price,
       unit: p.unit,
       organic: p.organic,
+      inSeason: p.inSeason,
       img: p.img,
       icon: p.icon,
     })
     .catch((err) => console.error("Update produce deal failed:", err));
   closeModal();
   renderPortalBody();
+}
+function toggleProduceInSeason(id, checked) {
+  const p = db.produceDeals.find((x) => x.id === id);
+  if (!p) return;
+  p.inSeason = checked === true;
+  fsdb
+    .collection("produce")
+    .doc(id)
+    .set({ inSeason: p.inSeason }, { merge: true })
+    .catch((err) => console.error("Update produce in season failed:", err));
+  if (document.getElementById("produce-list"))
+    renderProduceList("produce-list", false);
 }
 function deleteProduceDeal(id) {
   if (!confirm("Delete this deal?")) return;
