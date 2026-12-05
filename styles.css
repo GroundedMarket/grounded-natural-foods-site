@@ -206,6 +206,23 @@ html, body{ overflow-x:hidden; width:100%; }
 .price-tag{ font-family:var(--font-mono); background:var(--terracotta); color:var(--paper); padding:5px 12px; border-radius:4px 12px 12px 4px; position:relative; font-size:13px; }
 .price-tag::before{ content:''; position:absolute; left:-5px; top:50%; transform:translateY(-50%); width:8px; height:8px; background:var(--cream); border-radius:50%; border:1px solid var(--terracotta); }
 .produce-img{ width:56px; height:56px; border-radius:8px; object-fit:cover; }
+.produce-order-note{ font-size:13.5px; color:var(--ink-soft); margin:0 0 12px; }
+#produce-admin-list .produce-admin-row{ align-items:center; flex-wrap:wrap; gap:10px; padding:12px 0; }
+.produce-drag-handle{ order:-1; flex:none; width:44px; height:44px; padding:0; border:1.5px dashed var(--line); border-radius:6px; background:var(--parchment); color:var(--ink); font-size:18px; line-height:1; letter-spacing:-2px; cursor:grab; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+.produce-drag-handle:active{ cursor:grabbing; }
+#produce-admin-list .produce-left{ flex:1; min-width:140px; }
+#produce-admin-list .produce-admin-actions{ display:flex; flex-wrap:wrap; gap:6px; margin-left:auto; }
+#produce-admin-list .produce-move-up,
+#produce-admin-list .produce-move-down{ min-width:52px; min-height:36px; }
+.produce-row-dragging{ opacity:.35; }
+.produce-row-over{ outline:2px dashed var(--terracotta); outline-offset:2px; border-radius:6px; }
+.produce-row-ghost{ position:fixed; z-index:500; pointer-events:none; margin:0; opacity:.94; background:var(--paper); box-shadow:var(--shadow); border-radius:8px; padding:8px 10px; }
+body.produce-dragging, body.produce-dragging *{ -webkit-user-select:none; user-select:none; }
+@media (max-width:640px){
+  #produce-admin-list .produce-admin-actions{ width:100%; margin-left:0; }
+  #produce-admin-list .produce-move-up,
+  #produce-admin-list .produce-move-down{ min-height:44px; }
+}
 
 @media (max-width:520px){
   .panel{ padding:20px 14px; }
