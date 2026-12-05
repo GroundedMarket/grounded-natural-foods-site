@@ -1865,8 +1865,10 @@ function initFirebaseSync() {
     );
   });
   migrateRecordCollectionIfNeeded("produce", "produce", (d) => d.list);
+  // One flat list. `order` is optional; a deal without it stays where this
+  // snapshot already put it (document id), which is the ad's old layout.
   bindRecordCollection("produce", (arr) => {
-    db.produceDeals = arr;
+    db.produceDeals = ProduceOrder.orderProduceDeals(arr);
   });
   bindRecordCollection("customBarBoxes", (arr) => {
     db.customBarBoxes = arr.sort(
@@ -3955,18 +3957,41 @@ function renderProduceList(targetId, editable) {
     wrap.innerHTML = '<p class="empty-note" role="status">No current deals.</p>';
     return;
   }
-  wrap.innerHTML = db.produceDeals
-    .map(
-      (p) => `
-    <div class="produce-row" data-icon="${escHtmlAttr(p.icon || "")}" ${
-        editable
-          ? ""
-          : `onclick="inspectProduceItem('${p.id}')" style="cursor:pointer" role="button" tabindex="0" aria-label="Inspect ${escHtmlAttr(
-              p.name
-            )}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();inspectProduceItem('${
-              p.id
-            }')}"`
-      }>
+  const deals = db.produceDeals;
+  wrap.innerHTML = deals
+    .map((p, i) => {
+      const grip = editable
+        ? `<button type="button" class="produce-drag-handle" aria-label="Drag ${escHtmlAttr(
+            p.name
+          )} to a new spot" title="Drag to reorder" onpointerdown="produceDragStart(event)"><span aria-hidden="true">⋮⋮</span></button>`
+        : "";
+      const actions = editable
+        ? `<span class="produce-admin-actions"><button type="button" class="btn small outline produce-move-up" onclick="moveProduceDeal(this.closest('.produce-admin-row').dataset.produceId,-1)" ${
+            i === 0 ? "disabled" : ""
+          } title="Move up" aria-label="Move ${escHtmlAttr(
+            p.name
+          )} up">Up</button> <button type="button" class="btn small outline produce-move-down" onclick="moveProduceDeal(this.closest('.produce-admin-row').dataset.produceId,1)" ${
+            i === deals.length - 1 ? "disabled" : ""
+          } title="Move down" aria-label="Move ${escHtmlAttr(
+            p.name
+          )} down">Down</button> <button class="btn small outline" onclick="editProduceDeal('${
+            p.id
+          }')">Edit</button> <button class="btn small danger" onclick="deleteProduceDeal('${
+            p.id
+          }')">Delete</button></span>`
+        : "";
+      const open = editable
+        ? `data-produce-id="${escHtmlAttr(p.id)}"`
+        : `onclick="inspectProduceItem('${p.id}')" style="cursor:pointer" role="button" tabindex="0" aria-label="Inspect ${escHtmlAttr(
+            p.name
+          )}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();inspectProduceItem('${
+            p.id
+          }')}"`;
+      return `
+    <div class="produce-row${
+      editable ? " produce-admin-row" : ""
+    }" data-icon="${escHtmlAttr(p.icon || "")}" ${open}>
+      ${grip}
       <div class="produce-left">
         <span class="produce-name">${p.name}</span>
         <span class="${
@@ -3981,13 +4006,9 @@ function renderProduceList(targetId, editable) {
           ? ""
           : "<span></span>"
       }
-      ${
-        editable
-          ? `<span><button class="btn small outline" onclick="editProduceDeal('${p.id}')">Edit</button> <button class="btn small danger" onclick="deleteProduceDeal('${p.id}')">Delete</button></span>`
-          : ""
-      }
-    </div>`
-    )
+      ${actions}
+    </div>`;
+    })
     .join("");
 }
 
@@ -9091,7 +9112,8 @@ function triggerBlobDownload(blob, filename) {
    ============================================================ */
 function produceAdminHTML() {
   return `<h2 class="section-title">Produce Deals <button class="btn" onclick="addProduceFlow()">+ Add Deal</button></h2>
-    <div id="produce-admin-list"></div>`;
+    <p class="produce-order-note" id="produce-order-note">Drag a deal by the grip, or tap Up and Down, to change the order customers see on the website.</p>
+    <div id="produce-admin-list" aria-describedby="produce-order-note"></div>`;
 }
 function uploadProduceImage(inputEl) {
   return new Promise((resolve) => {
@@ -9222,6 +9244,161 @@ function deleteProduceDeal(id) {
     .delete()
     .catch((err) => console.error("Delete produce deal failed:", err));
   renderPortalBody();
+}
+// Writes a clean 0, 1, 2… onto every deal. Merge keeps the name, price,
+// photo, and the other fields; only `order` is added. Masters already
+// have write access on these documents, so no rules change is required.
+let produceDrag = null;
+function applyProduceOrder(next, focusId, focusDir) {
+  if (!next) return;
+  const ordered = ProduceOrder.withSequentialOrder(next);
+  db.produceDeals = ordered;
+  const batch = fsdb.batch();
+  ordered.forEach((item) => {
+    batch.set(
+      fsdb.collection("produce").doc(item.id),
+      { order: item.order },
+      { merge: true }
+    );
+  });
+  batch
+    .commit()
+    .catch((err) => console.error("Update produce order failed:", err));
+  const scrollY = window.pageYOffset;
+  if (document.getElementById("produce-list"))
+    renderProduceList("produce-list", false);
+  if (document.getElementById("produce-admin-list")) {
+    renderPortalBody();
+    window.scrollTo(0, scrollY);
+  }
+  if (focusId) focusProduceMoveButton(focusId, focusDir);
+}
+function focusProduceMoveButton(id, direction) {
+  let row = null;
+  document.querySelectorAll(".produce-admin-row").forEach((el) => {
+    if (el.dataset.produceId === id) row = el;
+  });
+  if (!row) return;
+  const primary = row.querySelector(
+    direction < 0 ? ".produce-move-up" : ".produce-move-down"
+  );
+  const other = row.querySelector(
+    direction < 0 ? ".produce-move-down" : ".produce-move-up"
+  );
+  const target = primary && !primary.disabled ? primary : other;
+  if (target) target.focus();
+}
+function moveProduceDeal(id, direction) {
+  if (!id) return;
+  applyProduceOrder(
+    ProduceOrder.moveProduceDeal(db.produceDeals, id, direction),
+    id,
+    direction
+  );
+}
+function moveProduceDealTo(draggedId, targetId) {
+  applyProduceOrder(
+    ProduceOrder.reorderProduceDeal(db.produceDeals, draggedId, targetId)
+  );
+}
+// Pointer events, not HTML5 drag-and-drop: a finger on an iPhone can drag
+// the grip, and the Up / Down buttons still work when a drag is awkward.
+function produceDragStart(e) {
+  if (produceDrag) return;
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  const handle = e.currentTarget;
+  if (!handle || !handle.classList || !handle.classList.contains("produce-drag-handle"))
+    return;
+  const row = handle.closest(".produce-admin-row");
+  if (!row) return;
+  e.preventDefault();
+  const rect = row.getBoundingClientRect();
+  produceDrag = {
+    id: row.dataset.produceId,
+    startX: e.clientX,
+    startY: e.clientY,
+    row: row,
+    handle: handle,
+    ghostEl: null,
+    offsetX: e.clientX - rect.left,
+    offsetY: e.clientY - rect.top,
+    width: rect.width,
+    height: rect.height,
+  };
+  try {
+    handle.setPointerCapture(e.pointerId);
+  } catch (err) {
+    /* capture can fail if the pointer already ended; the listeners below still run */
+  }
+  handle.addEventListener("pointermove", produceDragMove);
+  handle.addEventListener("pointerup", produceDragEnd);
+  handle.addEventListener("pointercancel", produceDragEnd);
+}
+function produceRowUnderPoint(x, y, skipRow) {
+  if (!document.elementsFromPoint) return null;
+  const stack = document.elementsFromPoint(x, y);
+  for (let i = 0; i < stack.length; i++) {
+    const el = stack[i];
+    if (!el || !el.closest) continue;
+    if (el.classList && el.classList.contains("produce-row-ghost")) continue;
+    const under = el.closest(".produce-admin-row");
+    if (under && under !== skipRow) return under;
+  }
+  return null;
+}
+function produceDragMove(e) {
+  const st = produceDrag;
+  if (!st) return;
+  const dx = e.clientX - st.startX;
+  const dy = e.clientY - st.startY;
+  if (!st.ghostEl && Math.hypot(dx, dy) > 6) {
+    st.row.classList.add("produce-row-dragging");
+    const ghost = st.row.cloneNode(true);
+    ghost.classList.add("produce-row-ghost");
+    ghost.querySelectorAll(".produce-drag-handle").forEach((el) => {
+      el.removeAttribute("onpointerdown");
+    });
+    ghost.style.width = st.width + "px";
+    ghost.style.left = e.clientX - st.offsetX + "px";
+    ghost.style.top = e.clientY - st.offsetY + "px";
+    document.body.appendChild(ghost);
+    st.ghostEl = ghost;
+    document.body.classList.add("produce-dragging");
+  }
+  if (!st.ghostEl) return;
+  st.ghostEl.style.left = e.clientX - st.offsetX + "px";
+  st.ghostEl.style.top = e.clientY - st.offsetY + "px";
+  const edge = 72;
+  if (e.clientY < edge) window.scrollBy(0, -14);
+  else if (e.clientY > window.innerHeight - edge) window.scrollBy(0, 14);
+  document.querySelectorAll(".produce-row-over").forEach((el) => {
+    el.classList.remove("produce-row-over");
+  });
+  const over = produceRowUnderPoint(e.clientX, e.clientY, st.row);
+  if (over) over.classList.add("produce-row-over");
+}
+function produceDragEnd(e) {
+  const st = produceDrag;
+  if (!st) return;
+  st.handle.removeEventListener("pointermove", produceDragMove);
+  st.handle.removeEventListener("pointerup", produceDragEnd);
+  st.handle.removeEventListener("pointercancel", produceDragEnd);
+  st.row.classList.remove("produce-row-dragging");
+  document.body.classList.remove("produce-dragging");
+  document.querySelectorAll(".produce-row-over").forEach((el) => {
+    el.classList.remove("produce-row-over");
+  });
+  let targetId = null;
+  if (st.ghostEl && e.type !== "pointercancel") {
+    const over = produceRowUnderPoint(e.clientX, e.clientY, st.row);
+    if (over && over.dataset.produceId && over.dataset.produceId !== st.id)
+      targetId = over.dataset.produceId;
+    st.ghostEl.remove();
+  } else if (st.ghostEl) {
+    st.ghostEl.remove();
+  }
+  produceDrag = null;
+  if (targetId) moveProduceDealTo(st.id, targetId);
 }
 
 /* ============================================================
