@@ -29,7 +29,7 @@
       if (!el.querySelector(".ledger-chk")) el.appendChild(svg("ledger-chk", "0 0 30 30", TICK));
     });
     var PI = window.ProduceIcons;
-    document.querySelectorAll("#produce-list .produce-row, #produce-admin-list .produce-row").forEach(function (row, i) {
+    document.querySelectorAll("#produce-list .produce-row, #produce-admin-list .produce-row").forEach(function (row) {
       if (row.getAttribute("data-ledger") === "1") return;
       row.setAttribute("data-ledger", "1");
       var nameEl = row.querySelector(".produce-name");
@@ -43,11 +43,8 @@
         row.insertBefore(wrap, row.firstChild);
         if (nameEl) nameEl.textContent = PI.stripEmoji(raw) || raw; /* display only; the stored name keeps its emoji */
       }
-      if (row.closest("#produce-list") && i % 2 === 0) {
-        var st = document.createElement("span");
-        st.className = "ledger-season ledger-stampin"; st.setAttribute("aria-hidden", "true");
-        st.innerHTML = "In<br>season"; row.appendChild(st);
-      }
+      /* In-season stamps are part of the row app.js renders from the deal.
+         play() still runs the stamp animation on .ledger-stampin. */
     });
     ["deli-grid", "soup-cal", "produce-list", "produce-admin-list"].forEach(function (id) { var el = document.getElementById(id); if (el) measure(el); });
     document.querySelectorAll(".panel.ledger-in").forEach(play);

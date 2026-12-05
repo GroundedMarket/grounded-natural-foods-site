@@ -29,11 +29,11 @@ test("scriptVersionsIn reads js?v=N and ignores unversioned scripts", () => {
   });
   assert.deepEqual(scriptVersionsIn(""), {});
   const live = scriptVersionsIn(fs.readFileSync(path.join(__dirname, "index.html"), "utf8"));
-  assert.equal(live["app.js"], "90");
+  assert.equal(live["app.js"], "91");
   assert.equal(live["deli-counter-ui.js"], "19");
   assert.equal(live["menu-order.js"], "1");
   assert.equal(Object.prototype.hasOwnProperty.call(live, "html2canvas.min.js"), false);
-  const newer = Object.assign({}, live, { "app.js": "91" });
+  const newer = Object.assign({}, live, { "app.js": "92" });
   assert.notEqual(newer["app.js"], live["app.js"]);
 });
 

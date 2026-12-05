@@ -211,7 +211,9 @@ html, body{ overflow-x:hidden; width:100%; }
 .produce-drag-handle{ order:-1; flex:none; width:44px; height:44px; padding:0; border:1.5px dashed var(--line); border-radius:6px; background:var(--parchment); color:var(--ink); font-size:18px; line-height:1; letter-spacing:-2px; cursor:grab; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 .produce-drag-handle:active{ cursor:grabbing; }
 #produce-admin-list .produce-left{ flex:1; min-width:140px; }
-#produce-admin-list .produce-admin-actions{ display:flex; flex-wrap:wrap; gap:6px; margin-left:auto; }
+#produce-admin-list .produce-admin-actions{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-left:auto; }
+.produce-in-season{ display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:0 4px; font-family:var(--font-mono); font-size:13px; color:var(--ink); cursor:pointer; touch-action:manipulation; }
+.produce-in-season input{ width:22px; height:22px; margin:0; flex:none; }
 #produce-admin-list .produce-move-up,
 #produce-admin-list .produce-move-down{ min-width:52px; min-height:36px; }
 .produce-row-dragging{ opacity:.35; }
