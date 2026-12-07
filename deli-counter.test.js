@@ -97,15 +97,22 @@ test("negative Toast quantities are stored as 0 lb and out of stock", () => {
 
 test("discontinued cheeses stay off the public list", () => {
   const items = catalog();
-  ["Smoked Gouda", "CARAMELIZED ONION JACK", "Horseradish Cheddar", "Mozzarella"].forEach((name) => {
+  ["CARAMELIZED ONION JACK", "Horseradish Cheddar", "Mozzarella"].forEach((name) => {
     const item = items.find((entry) => entry.toastName === name);
     assert.equal(item.discontinued, true);
     assert.equal(item.availability, "discontinued");
     assert.equal(DC.isOrderable(item, 0.25), false);
+    assert.equal(DC.isDiscontinuedName(name), true);
   });
+  const gouda = items.find((entry) => entry.toastName === "Smoked Gouda");
+  assert.equal(DC.isDiscontinuedName("Smoked Gouda"), false);
+  assert.equal(gouda.discontinued, false);
+  assert.equal(gouda.availability, "auto");
   const grouped = DC.groupCatalog(items, 0.25, { publicOnly: true });
   const publicNames = grouped.cheeses.map((item) => item.toastName);
   assert.equal(publicNames.includes("Smoked Gouda"), false);
+  assert.equal(publicNames.includes("Horseradish Cheddar"), false);
+  assert.equal(publicNames.includes("CARAMELIZED ONION JACK"), false);
 });
 
 test("meat type is detected from the Toast name", () => {
@@ -188,7 +195,24 @@ test("re-import keeps a custom display name, edited meat type, and discontinued 
 });
 
 test("a discontinued item is not revived when the CSV shows it back in stock", () => {
+  const held = catalog().find((item) => item.toastName === "Horseradish Cheddar");
+  const row = {
+    toastItemId: held.toastItemId,
+    sku: held.sku,
+    toastName: held.toastName,
+    category: "cheese",
+    lbsOnHand: 6,
+    pricePerLb: 8.99,
+  };
+  const next = DC.applyPosRows([held], [row], { threshold: 0.25 })[0];
+  assert.equal(next.stayedDiscontinued, true);
+  assert.equal(next.item.lbsOnHand, 6);
+  assert.equal(DC.isOrderable(next.item, 0.25), false);
+});
+
+test("Smoked Gouda is stocked from the CSV and is not forced off", () => {
   const gouda = catalog().find((item) => item.toastName === "Smoked Gouda");
+  assert.equal(gouda.discontinued, false);
   const row = {
     toastItemId: gouda.toastItemId,
     sku: gouda.sku,
@@ -198,9 +222,20 @@ test("a discontinued item is not revived when the CSV shows it back in stock", (
     pricePerLb: 8.99,
   };
   const next = DC.applyPosRows([gouda], [row], { threshold: 0.25 })[0];
-  assert.equal(next.stayedDiscontinued, true);
+  assert.equal(next.stayedDiscontinued, false);
+  assert.equal(next.item.discontinued, false);
+  assert.equal(next.item.availability, "auto");
   assert.equal(next.item.lbsOnHand, 6);
-  assert.equal(DC.isOrderable(next.item, 0.25), false);
+  assert.equal(DC.isOrderable(next.item, 0.25), true);
+  const fresh = DC.applyPosRows([], [row], { threshold: 0.25 })[0];
+  assert.equal(fresh.action, "create");
+  assert.equal(fresh.item.discontinued, false);
+  assert.equal(DC.isOrderable(fresh.item, 0.25), true);
+  const alreadyOff = Object.assign({}, gouda, { availability: "discontinued", discontinued: true });
+  const kept = DC.applyPosRows([alreadyOff], [row], { threshold: 0.25 })[0];
+  assert.equal(kept.stayedDiscontinued, true);
+  assert.equal(kept.item.lbsOnHand, 6);
+  assert.equal(DC.isOrderable(kept.item, 0.25), false);
 });
 
 test("weight choices stay on quarter pounds and never pass what is on hand", () => {
@@ -524,6 +559,11 @@ test("a Boar's Head photo follows the Toast name, and a saved URL replaces it", 
   assert.match(Photos.photoFor({ toastName: "Ham Spiral Sliced" }), /assets\/deli-photos\/spiral-ham\.webp\?v=8$/);
   assert.match(Photos.photoFor({ toastName: "Classic Rst Turkey Breast" }), /classic-roast-turkey\.webp\?v=8$/);
   assert.match(Photos.photoFor({ toastName: "Classic Roast Turkey Brst" }), /classic-roast-turkey\.webp\?v=8$/);
+  assert.match(Photos.photoFor({ toastName: "Smoked Gouda" }), /assets\/deli-photos\/smoked-gouda\.webp\?v=8$/);
+  assert.match(Photos.photoFor({ toastName: "Smoked Cheddar" }), /smoked-cheddar\.webp\?v=8$/);
+  assert.match(Photos.photoFor({ toastName: "Wisconsin Smoked Cheddar" }), /smoked-cheddar\.webp\?v=8$/);
+  assert.match(Photos.photoFor({ displayName: "Smoked Wisconsin Cheddar" }), /smoked-cheddar\.webp\?v=8$/);
+  assert.equal(DC.suggestedDisplayName("Wisconsin Smoked Cheddar"), "Smoked Wisconsin Cheddar");
   assert.match(Photos.photoFor({ toastName: "Blck Wax Cheddar" }), /^$/);
   assert.equal(Photos.photoFor({ toastName: "Chipped Meat" }), "");
   assert.equal(

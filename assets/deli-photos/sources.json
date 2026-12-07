@@ -463,7 +463,42 @@
     "file": "assets/deli-photos/smoked-cheddar.webp",
     "page": "https://www.boarshead.com/products/detail/15179-boars-head-smoked-beechwood-wisconsin-cheddar-cheese",
     "title": "Smoked Beechwood\u00ae Wisconsin Cheddar Cheese",
-    "bytes": 13458,
+    "bytes": 31328,
+    "size": [
+      389,
+      510
+    ]
+  },
+  {
+    "toastName": "Wisconsin Smoked Cheddar",
+    "file": "assets/deli-photos/smoked-cheddar.webp",
+    "page": "https://www.boarshead.com/products/detail/15179-boars-head-smoked-beechwood-wisconsin-cheddar-cheese",
+    "title": "Smoked Beechwood\u00ae Wisconsin Cheddar Cheese",
+    "bytes": 31328,
+    "size": [
+      389,
+      510
+    ],
+    "note": "Current Toast name. The case display name Smoked Wisconsin Cheddar uses this same photo."
+  },
+  {
+    "toastName": "Smoked Wisconsin Cheddar",
+    "file": "assets/deli-photos/smoked-cheddar.webp",
+    "page": "https://www.boarshead.com/products/detail/15179-boars-head-smoked-beechwood-wisconsin-cheddar-cheese",
+    "title": "Smoked Beechwood\u00ae Wisconsin Cheddar Cheese",
+    "bytes": 31328,
+    "size": [
+      389,
+      510
+    ],
+    "note": "Display name on the case. Same labeled cutout as Wisconsin Smoked Cheddar."
+  },
+  {
+    "toastName": "Smoked Gouda",
+    "file": "assets/deli-photos/smoked-gouda.webp",
+    "page": "https://www.boarshead.com/products/detail/1741653275-deli-sliced-smoked-gouda-cheese",
+    "title": "Smoked Gouda Cheese",
+    "bytes": 16632,
     "size": [
       600,
       527

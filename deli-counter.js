@@ -56,8 +56,9 @@ var DeliCounter = (function () {
   var MEAT_MIN_LB = 0.25;
   var HOURS_COPY =
     "Deli counter open Mon–Fri 9–4, Sat 9–2. Order by 4 PM on weekdays and pick up until 6 PM. Saturday pickup until 2 PM.";
+  /* Toast import still creates these as discontinued. Smoked Gouda is
+     back in stock, so a new import no longer forces it off. */
   var DISCONTINUED_NAMES = {
-    "smoked gouda": true,
     "caramelized onion jack": true,
     "horseradish cheddar": true,
     "mozzarella": true,
@@ -101,6 +102,7 @@ var DeliCounter = (function () {
     "mozzarella": "Mozzarella",
     "provolone": "Provolone",
     "smoked cheddar": "Smoked Cheddar",
+    "wisconsin smoked cheddar": "Smoked Wisconsin Cheddar",
     "vermont cheddar": "Vermont Cheddar",
   };
   /* Names already on the case that should attach to a Toast row
