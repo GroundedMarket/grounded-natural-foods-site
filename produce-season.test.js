@@ -100,9 +100,9 @@ test("the in-season box is saved on the produce deal and the stamp follows that 
 
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   assert.match(html, /produce-season\.js\?v=1/);
-  assert.match(html, /app\.js\?v=91/);
+  assert.match(html, /app\.js\?v=92/);
   assert.match(html, /ledger-motion\.js\?v=3/);
   const seasonSrc = html.indexOf("produce-season.js");
-  const appSrc = html.indexOf("app.js?v=91");
+  const appSrc = html.indexOf("app.js?v=92");
   assert.ok(seasonSrc > 0 && appSrc > seasonSrc);
 });
