@@ -297,7 +297,11 @@ const db = {
 
   // Weeks whose schedule master has published — unpublished weeks are
   // invisible to anyone except master, even if the shifts are already saved.
+  // publishedWeekAt[weekKey] is when that week was published (server time),
+  // or the document's create time for weeks published before that field
+  // existed. Used to spot time-off filed after the schedule went up.
   publishedWeeks: [],
+  publishedWeekAt: {},
 
   // schedule[weekKey][employeeId][DAY] = {start,end}
   schedule: {},
@@ -511,11 +515,15 @@ function bindRecordCollection(name, applyArray) {
   fsdb.collection(name).onSnapshot(
     (snap) => {
       applyArray(
-        snap.docs.map((d) =>
-          name === "expirationItems"
-            ? Expirations.withDocumentId(d.id, d.data())
-            : { id: d.id, ...d.data() }
-        )
+        snap.docs.map((d) => {
+          if (name === "expirationItems")
+            return Expirations.withDocumentId(d.id, d.data());
+          // createTime is the original publish for weeks saved before
+          // publishedAt existed. A later set() does not move it.
+          if (name === "publishedWeeks")
+            return { id: d.id, ...d.data(), _createTime: d.createTime || null };
+          return { id: d.id, ...d.data() };
+        })
       );
       failedFirestoreListeners.delete(name);
       loadedRecordCollections.add(name);
@@ -1920,6 +1928,11 @@ function initFirebaseSync() {
   });
   bindRecordCollection("publishedWeeks", (arr) => {
     db.publishedWeeks = arr.map((d) => d.id);
+    const publishedAt = {};
+    arr.forEach((d) => {
+      publishedAt[d.id] = d.publishedAt || d._createTime || null;
+    });
+    db.publishedWeekAt = publishedAt;
   });
   bindRecordCollection("meatCheeseItems", (arr) => {
     db.meatCheeseItems = arr;
@@ -9537,13 +9550,17 @@ function submitMasterTimeOff(empId) {
     comment: document.getElementById("mto-comment").value,
     status: "approved",
     responseComment: "Added by management",
+    weekKeys: ScheduleRequests.rangeWeeks(startDate, endDate).weeks,
   };
   db.timeOffRequests.push(req);
   const { id, ...rest } = req;
   fsdb
     .collection("timeOffRequests")
     .doc(id)
-    .set(rest)
+    .set({
+      ...rest,
+      submittedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    })
     .catch((err) => {
       console.error("Save time off request failed:", err);
       alert("Couldn't save this time off entry — please try again.");
@@ -10040,7 +10057,7 @@ function openEmployeeDetail(id) {
                     r.status
                   }</strong> <button class="btn small outline" onclick="editTimeOffRequestFlow('${
                     r.id
-                  }')">Edit</button> ${
+                  }')">Edit</button> ${timeOffSubmittedHTML(r)} ${
                     r.responseComment
                       ? `<br><span style="font-size:12.5px;color:var(--ink-soft)">${r.responseComment}</span>`
                       : ""
@@ -10266,6 +10283,7 @@ function scheduleHTML() {
             ? `<br><span style="font-size:12.5px;color:var(--ink-soft)">${r.comment}</span>`
             : ""
         }
+        ${timeOffSubmittedHTML(r)}
         <div class="modal-actions" style="justify-content:flex-start;margin-top:8px">
           <button class="btn small" onclick="respondRequest('${r.id}','approved')">Approve</button><button class="btn small danger" onclick="respondRequest('${r.id}','denied')">Deny</button>
           <button class="btn small outline" onclick="editTimeOffRequestFlow('${
@@ -11290,12 +11308,22 @@ function myTimeOffListHTML(skipHeading) {
         : ""
     }`;
 }
+function timeOffSubmittedHTML(r) {
+  const label = ScheduleRequests.formatSubmitted(r && (r.submittedAt || r.createdAt));
+  const late = !!(r && ScheduleRequests.isAfterPublish(r, db.publishedWeekAt || {}));
+  return `<br><span class="timeoff-submitted">${escHtml(label)}</span>${
+    late
+      ? ` <span class="pill after-publish" title="Submitted after this schedule was published">After publish</span>`
+      : ""
+  }`;
+}
 function timeOffRowHTML(r) {
   return `<div class="timeoff-list-item">${fmtReqDateRange(r)} ${formatTime12hr(
     r.start
   )} - ${formatTime12hr(r.end)} <span class="timeoff-status ${r.status}">${
     r.status
   }</span>
+    ${timeOffSubmittedHTML(r)}
     ${
       r.comment
         ? `<br><span style="font-size:12px;color:var(--ink-soft)">Reason: ${r.comment}</span>`
@@ -11315,6 +11343,7 @@ function toggleWeekPublished(weekKey) {
   const idx = db.publishedWeeks.indexOf(weekKey);
   if (idx >= 0) {
     db.publishedWeeks.splice(idx, 1);
+    if (db.publishedWeekAt) delete db.publishedWeekAt[weekKey];
     fsdb
       .collection("publishedWeeks")
       .doc(weekKey)
@@ -11325,7 +11354,10 @@ function toggleWeekPublished(weekKey) {
     fsdb
       .collection("publishedWeeks")
       .doc(weekKey)
-      .set({ published: true })
+      .set({
+        published: true,
+        publishedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      })
       .catch((err) => console.error("Publish week failed:", err));
   }
   renderPortalBody();
@@ -11934,24 +11966,68 @@ function employeeCellClick(weekKey, empId, dayKey, dateISO) {
   openModal(`<h3>${dayKey} ${dateISO}</h3>
     <div class="modal-actions" style="justify-content:flex-start"><button class="btn" onclick="requestTimeOffFlow('${dateISO}')">Request Time Off</button></div>`);
 }
+// A time-off request belongs to every Monday–Sunday week its dates touch.
+// Once that week is published, employees file it with Christy instead.
+// Master can still add or edit, including on a published week.
+function timeOffLateBlockMessage(startDate, endDate) {
+  if (session && session.isMaster) return "";
+  return ScheduleRequests.lateTimeOffMessage(
+    startDate,
+    endDate,
+    db.publishedWeeks || [],
+    todayISO()
+  );
+}
+function refreshTimeOffLateNote() {
+  const startEl = document.getElementById("to-start-date");
+  const endEl = document.getElementById("to-end-date");
+  const note = document.getElementById("to-late-note");
+  const btn = document.getElementById("to-submit");
+  if (!startEl || !note) return;
+  const startDate = startEl.value;
+  let endDate = (endEl && endEl.value) || startDate;
+  if (startDate && endDate < startDate) endDate = startDate;
+  const message = startDate ? timeOffLateBlockMessage(startDate, endDate) : "";
+  note.textContent = message;
+  note.style.display = message ? "block" : "none";
+  if (btn) btn.disabled = !!message;
+}
 function requestTimeOffFlow(prefillDate) {
   openModal(`<h3>Request Time Off</h3>
     <div class="field"><label>Start Date</label><input type="date" id="to-start-date" value="${
       prefillDate || ""
-    }"></div>
+    }" onchange="refreshTimeOffLateNote()" oninput="refreshTimeOffLateNote()"></div>
     <div class="field"><label>End Date</label><input type="date" id="to-end-date" value="${
       prefillDate || ""
-    }"></div>
+    }" onchange="refreshTimeOffLateNote()" oninput="refreshTimeOffLateNote()"></div>
     <div class="field"><label>Start</label><input type="time" id="to-start" value="09:00"></div>
     <div class="field"><label>End</label><input type="time" id="to-end" value="17:00"></div>
     <div class="field"><label>Comments</label><textarea id="to-comment" placeholder="Reason for request…"></textarea></div>
-    <div class="modal-actions"><button class="btn" onclick="submitTimeOff()">Submit Request</button></div>`);
+    <p id="to-late-note" class="timeoff-late-note" style="display:none"></p>
+    <div class="modal-actions"><button class="btn" id="to-submit" onclick="submitTimeOff()">Submit Request</button></div>`);
+  refreshTimeOffLateNote();
+}
+function rejectTimeOffWrite(id, err) {
+  console.error("Save time off request failed:", err);
+  db.timeOffRequests = db.timeOffRequests.filter((r) => r.id !== id);
+  const denied =
+    err && (err.code === "permission-denied" || err.code === "permission_denied");
+  alert(
+    denied
+      ? "Couldn't save this request. If that week is already published, talk to Christy directly. Otherwise reload the page and try again."
+      : "Couldn't save this time off request — please try again."
+  );
+  renderPortalBody();
 }
 function submitTimeOff() {
   const startDate = document.getElementById("to-start-date").value;
   let endDate = document.getElementById("to-end-date").value || startDate;
   if (!startDate) return;
   if (endDate < startDate) endDate = startDate;
+  if (timeOffLateBlockMessage(startDate, endDate)) {
+    refreshTimeOffLateNote();
+    return;
+  }
   const req = {
     id: newId("r"),
     employeeId: session.employeeId,
@@ -11962,14 +12038,20 @@ function submitTimeOff() {
     comment: document.getElementById("to-comment").value,
     status: "pending",
     responseComment: "",
+    // Mondays the dates touch. Rules require this list and reject the
+    // create if any of those weeks is already published.
+    weekKeys: ScheduleRequests.rangeWeeks(startDate, endDate).weeks,
   };
   db.timeOffRequests.push(req);
   const { id, ...rest } = req;
   fsdb
     .collection("timeOffRequests")
     .doc(id)
-    .set(rest)
-    .catch((err) => console.error("Save time off request failed:", err));
+    .set({
+      ...rest,
+      submittedAt: firebase.firestore.FieldValue.serverTimestamp(),
+    })
+    .catch((err) => rejectTimeOffWrite(id, err));
   closeModal();
   renderPortalBody();
 }
@@ -12047,6 +12129,7 @@ function saveTimeOffRequestEdit(id) {
   r.status = document.getElementById("eto-status").value;
   r.comment = document.getElementById("eto-comment").value;
   r.responseComment = document.getElementById("eto-response").value;
+  r.weekKeys = ScheduleRequests.rangeWeeks(r.startDate, r.endDate).weeks;
   fsdb
     .collection("timeOffRequests")
     .doc(id)
@@ -12059,6 +12142,9 @@ function saveTimeOffRequestEdit(id) {
       status: r.status,
       comment: r.comment,
       responseComment: r.responseComment,
+      weekKeys: r.weekKeys,
+      ...(r.submittedAt ? { submittedAt: r.submittedAt } : {}),
+      ...(r.createdAt ? { createdAt: r.createdAt } : {}),
     })
     .catch((err) => console.error("Update time off request failed:", err));
   closeModal();

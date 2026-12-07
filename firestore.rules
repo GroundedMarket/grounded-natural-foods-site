@@ -244,15 +244,113 @@ service cloud.firestore {
       allow read: if isStaff();
       allow read, write: if isMaster();
     }
+    // Time-off dates are YYYY-MM-DD. A week id is the Monday of that
+    // calendar date, the same Monday publishedWeeks uses. 1970-01-01 was
+    // a Thursday, so (days since the Unix epoch + 3) % 7 is 0 on Mondays.
+    // Keep that formula in sync with schedule-requests.js.
+    // The client sends weekKeys (those Mondays). Rules check the list
+    // against the dates and reject the create if any of those documents
+    // already exists. Building the Monday string inside the rules blew
+    // the 1,000-expression evaluation limit, so the ids stay strings.
+    // At most 7 weeks. An 8th exists() check crosses Firestore's
+    // 1,000-expression evaluation limit and would reject a real request.
+    // Master bypasses this, including call-offs and adding a request
+    // on someone's behalf after that week is published.
+    function parseYmd(s) {
+      let parts = s.split('-');
+      return timestamp.date(int(parts[0]), int(parts[1]), int(parts[2]));
+    }
+    function validYmd(s) {
+      return s is string && s.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+    function timeOffDateOk(s) {
+      return validYmd(s) && calendarDate(s);
+    }
+    function calendarDate(s) {
+      let parts = s.split('-');
+      let t = timestamp.date(int(parts[0]), int(parts[1]), int(parts[2]));
+      return t.year() == int(parts[0]) && t.month() == int(parts[1]) && t.day() == int(parts[2]);
+    }
+    function daysSinceEpoch(t) {
+      return int(t.toMillis() / 86400000);
+    }
+    function daysSinceMonday(t) {
+      return (daysSinceEpoch(t) + 3) % 7;
+    }
+    function mondayOnOrBefore(t) {
+      return daysSinceMonday(t) == 0
+        ? t
+        : t - duration.value(daysSinceMonday(t), 'd');
+    }
+    function timeOffStart(data) {
+      return data.keys().hasAny(['startDate']) && data.startDate is string
+        ? data.startDate
+        : (data.keys().hasAny(['date']) && data.date is string ? data.date : '');
+    }
+    function timeOffEnd(data) {
+      return data.keys().hasAny(['endDate']) && data.endDate is string && data.endDate.size() > 0
+        ? data.endDate
+        : timeOffStart(data);
+    }
+    // One parse per key. Later keys have to be exact 7-day steps from the
+    // first Monday, and the last step has to be the Monday of the end date.
+    function weekStep(key, expected, isLast, endMonday) {
+      let t = parseYmd(key);
+      return validYmd(key) && t == expected && (!isLast || t == endMonday);
+    }
+    function weekKeysCover(keys, start, end) {
+      let origin = parseYmd(keys[0]);
+      let startMonday = mondayOnOrBefore(parseYmd(start));
+      let endMonday = mondayOnOrBefore(parseYmd(end));
+      return keys is list
+        && keys.size() >= 1
+        && keys.size() <= 7
+        && validYmd(keys[0])
+        && daysSinceMonday(origin) == 0
+        && origin == startMonday
+        && (keys.size() > 1 || origin == endMonday)
+        && (keys.size() < 2 || weekStep(keys[1], origin + duration.value(7, 'd'), keys.size() == 2, endMonday))
+        && (keys.size() < 3 || weekStep(keys[2], origin + duration.value(14, 'd'), keys.size() == 3, endMonday))
+        && (keys.size() < 4 || weekStep(keys[3], origin + duration.value(21, 'd'), keys.size() == 4, endMonday))
+        && (keys.size() < 5 || weekStep(keys[4], origin + duration.value(28, 'd'), keys.size() == 5, endMonday))
+        && (keys.size() < 6 || weekStep(keys[5], origin + duration.value(35, 'd'), keys.size() == 6, endMonday))
+        && (keys.size() < 7 || weekStep(keys[6], origin + duration.value(42, 'd'), keys.size() == 7, endMonday));
+    }
+    function weekKeysUnpublished(keys) {
+      return (keys.size() < 1 || !exists(/databases/$(database)/documents/publishedWeeks/$(keys[0])))
+        && (keys.size() < 2 || !exists(/databases/$(database)/documents/publishedWeeks/$(keys[1])))
+        && (keys.size() < 3 || !exists(/databases/$(database)/documents/publishedWeeks/$(keys[2])))
+        && (keys.size() < 4 || !exists(/databases/$(database)/documents/publishedWeeks/$(keys[3])))
+        && (keys.size() < 5 || !exists(/databases/$(database)/documents/publishedWeeks/$(keys[4])))
+        && (keys.size() < 6 || !exists(/databases/$(database)/documents/publishedWeeks/$(keys[5])))
+        && (keys.size() < 7 || !exists(/databases/$(database)/documents/publishedWeeks/$(keys[6])));
+    }
+    function employeeTimeOffCreateOk() {
+      let data = request.resource.data;
+      let start = timeOffStart(data);
+      let end = timeOffEnd(data);
+      return data.keys().hasAny(['submittedAt'])
+        && data.submittedAt == request.time
+        && data.keys().hasAny(['weekKeys'])
+        && timeOffDateOk(start)
+        && timeOffDateOk(end)
+        && end >= start
+        && weekKeysCover(data.weekKeys, start, end)
+        && weekKeysUnpublished(data.weekKeys);
+    }
     match /timeOffRequests/{id} {
       allow read: if isStaff();
-      // isMaster() is a separate OR branch (not just the employeeId-match
-      // branch) so master can log a request on ANY employee's behalf — the
-      // match-your-own-id branch alone only covers an employee filing their
-      // own request, since master's own auth token has no employeeId to
-      // match against someone else's.
+      // Master has no employeeId on the auth token, so filing a request
+      // for someone else (or a call-off) is its own allow. That branch is
+      // not checked against published weeks. The employee branch guards
+      // the employeeId read so a master token without that claim does not
+      // error the whole create.
+      allow create: if isMaster();
       allow create: if isStaff()
-        && (isMaster() || request.resource.data.employeeId == request.auth.token.employeeId);
+        && request.auth.token.keys().hasAny(['employeeId'])
+        && request.auth.token.employeeId is string
+        && request.resource.data.employeeId == request.auth.token.employeeId
+        && employeeTimeOffCreateOk();
       allow update: if isMaster();
     }
     match /shiftSwaps/{id}       {
