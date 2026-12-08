@@ -636,22 +636,36 @@ body.modal-open{ overflow:hidden; }
   min-width:0 !important;
   width:100% !important;
   grid-template-columns:88px repeat(6,minmax(0,1fr)) !important;
-  gap:1px;
+  gap:0;
+  border-top:1px solid #555;
+  border-left:1px solid #555;
+  background:#fff;
 }
 #print-schedule-container .sched-grid.with-sun{
   grid-template-columns:78px repeat(7,minmax(0,1fr)) !important;
 }
 #print-schedule-container .sched-head,
 #print-schedule-container .sched-name,
-#print-schedule-container .sched-cell{
+#print-schedule-container .sched-cell,
+#print-schedule-container .sched-role-row{
   padding:2px 3px !important;
   font-size:9px !important;
   line-height:1.15;
   min-height:0 !important;
   border-radius:0;
   box-shadow:none;
+  border-right:1px solid #555;
+  border-bottom:1px solid #555;
+  box-sizing:border-box;
   color:#1a1a1a;
+  -webkit-print-color-adjust:exact;
+  print-color-adjust:exact;
 }
+#print-schedule-container .sched-role-row{
+  background:#e6dcc8 !important;
+  font-weight:600;
+}
+#print-schedule-container .sched-role-label{ color:#1a1a1a; }
 #print-schedule-container .week-box .sched-grid > .sched-head{
   min-height:0;
   background:#f4efe4 !important;
@@ -664,7 +678,10 @@ body.modal-open{ overflow:hidden; }
 }
 #print-schedule-container .sched-name{ font-size:10px !important; background:#fff !important; }
 #print-schedule-container .sched-cell{ background:#fff !important; }
+#print-schedule-container .sched-name.print-shade,
+#print-schedule-container .sched-cell.print-shade{ background:#eeeae2 !important; }
 #print-schedule-container .sched-cell.request{ background:#F3DACB !important; }
+#print-schedule-container .sched-cell.request.print-shade{ background:#e7cbb8 !important; }
 #print-schedule-container .magic-btn,
 #print-schedule-container .sched-note-btn,
 #print-schedule-container .crew-btn{ display:none !important; }
