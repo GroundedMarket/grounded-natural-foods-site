@@ -11899,30 +11899,60 @@ function exportMyScheduleICS() {
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-// Builds a clean printable version of the currently-viewed week and hands
-// off to the browser's native print dialog — "Save as PDF" is a standard
-// destination option there on every platform, so this covers both
-// "print it" and "export a PDF" without needing any external library.
+// Builds a clean printable version of the currently-viewed week and opens
+// the browser print dialog on this click. "Save as PDF" is a destination
+// in that dialog, so this covers both print and export.
 // Master's printed copy never includes weekly hours totals (a physical
 // printout might be posted somewhere everyone can see it); an employee's
 // own printout was already hours-for-self-only on screen, so nothing
 // changes for them.
+// Letter landscape content box: 11in by 8.5in, minus the 0.35in page margin.
+const PRINT_PAGE_WIDTH = 10.3 * 96;
+const PRINT_PAGE_HEIGHT = 7.8 * 96;
+function fitPrintedSchedule(container) {
+  const inner = container.querySelector(".print-scale");
+  if (!inner) return;
+  inner.style.transform = "none";
+  inner.style.width = PRINT_PAGE_WIDTH + "px";
+  container.style.height = "";
+  container.style.overflow = "";
+  container.classList.add("measuring");
+  let height = inner.scrollHeight || PRINT_PAGE_HEIGHT;
+  let scale = Math.min(1, PRINT_PAGE_HEIGHT / height);
+  if (scale < 0.995) {
+    inner.style.width = PRINT_PAGE_WIDTH / scale + "px";
+    height = inner.scrollHeight || height;
+    scale = Math.min(1, PRINT_PAGE_HEIGHT / height);
+    inner.style.transformOrigin = "top left";
+    inner.style.transform = "scale(" + (Math.round(scale * 1000) / 1000) + ")";
+    container.style.height = Math.ceil(height * scale) + "px";
+    container.style.overflow = "hidden";
+  } else {
+    inner.style.width = "100%";
+  }
+  container.classList.remove("measuring");
+}
 function printSchedule() {
   const monday = addDays(startOfWeekMonday(new Date()), scheduleWeekOffset * 7);
   const weekKey = weekKeyOf(monday);
   const hideHours = session.isMaster;
   const gridHTML = weekBoxHTML(weekKey, monday, hideHours);
   const container = document.getElementById("print-schedule-container");
-  container.innerHTML = `<h2>${fmtWeekRange(
+  container.innerHTML = `<div class="print-scale"><h2>${fmtWeekRange(
     monday
-  )} — Weekly Schedule</h2>${gridHTML}`;
+  )} — Weekly Schedule</h2>${gridHTML}</div>`;
   document.body.classList.add("printing-schedule");
-  openModal(`<h3>Schedule Ready to Print</h3>
-    <p style="color:var(--ink-soft);font-size:13.5px">Tap Print below to open your device's print dialog — choose "Save as PDF" there instead of a printer if you just want a file. If nothing opens, your browser's own Print/Share option will now also work correctly and print just this schedule.</p>
-    <div class="modal-actions">
-      <button class="btn outline" onclick="closeModal()">Close</button>
-      <button class="btn" onclick="window.print()">🖨️ Print / Save as PDF</button>
-    </div>`);
+  fitPrintedSchedule(container);
+  // The print rules hide every body child except this sheet, including the
+  // button that was just clicked. Chromium drops the dialog when that
+  // control is display:none under @media print, so focus moves onto the
+  // sheet (which stays visible) before print() runs.
+  const heading = container.querySelector("h2");
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
+  window.print();
 }
 function applyTypical(weekKey, empId, dayKey) {
   const emp = db.employees.find((e) => e.id === empId);

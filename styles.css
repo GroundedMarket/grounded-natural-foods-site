@@ -598,23 +598,102 @@ body.modal-open{ overflow:hidden; }
   .market-loading-apple{ animation:none; transform:rotate(-6deg); }
 }
 
-/* Schedule print/PDF export. All scoping lives inside @media print — not
-   toggled on-screen at all — so it applies correctly no matter how
-   printing actually gets triggered: our button's window.print() call, OR
-   the browser's own manual Print/Share menu (which doesn't run our JS at
-   all, so anything scoped outside @media print wouldn't apply to it). */
+/* Schedule print/PDF. Landscape letter, one page. The sheet is hidden on
+   screen; .measuring shows it only long enough to compute a zoom. */
+@page schedule-sheet{
+  size:letter landscape;
+  margin:0.35in;
+}
 #print-schedule-container{ display:none; }
+#print-schedule-container.measuring{
+  display:block;
+  position:absolute;
+  left:0;
+  top:0;
+  width:10.3in;
+  visibility:hidden;
+  pointer-events:none;
+}
+#print-schedule-container h2{
+  font-family:var(--font-display);
+  font-size:15px;
+  line-height:1.2;
+  margin:0 0 6px;
+  color:#1a1a1a;
+}
+#print-schedule-container .week-label{ display:none; }
+#print-schedule-container .week-box{
+  background:#fff !important;
+  background-image:none !important;
+  border:none;
+  box-shadow:none;
+  padding:0;
+  margin:0;
+  border-radius:0;
+}
+#print-schedule-container .sched-scroll{ overflow:visible; }
+#print-schedule-container .sched-grid{
+  min-width:0 !important;
+  width:100% !important;
+  grid-template-columns:88px repeat(6,minmax(0,1fr)) !important;
+  gap:1px;
+}
+#print-schedule-container .sched-grid.with-sun{
+  grid-template-columns:78px repeat(7,minmax(0,1fr)) !important;
+}
+#print-schedule-container .sched-head,
+#print-schedule-container .sched-name,
+#print-schedule-container .sched-cell{
+  padding:2px 3px !important;
+  font-size:9px !important;
+  line-height:1.15;
+  min-height:0 !important;
+  border-radius:0;
+  box-shadow:none;
+  color:#1a1a1a;
+}
+#print-schedule-container .week-box .sched-grid > .sched-head{
+  min-height:0;
+  background:#f4efe4 !important;
+}
+#print-schedule-container .sched-grid > .sched-head:first-child,
+#print-schedule-container .sched-grid > .sched-name,
+#print-schedule-container .sched-role-label{
+  position:static;
+  box-shadow:none;
+}
+#print-schedule-container .sched-name{ font-size:10px !important; background:#fff !important; }
+#print-schedule-container .sched-cell{ background:#fff !important; }
+#print-schedule-container .sched-cell.request{ background:#F3DACB !important; }
+#print-schedule-container .magic-btn,
+#print-schedule-container .sched-note-btn,
+#print-schedule-container .crew-btn{ display:none !important; }
+#print-schedule-container .sched-note-inline,
+#print-schedule-container .sched-unavail-text,
+#print-schedule-container .open-shift-time{ font-size:8px; white-space:normal; }
+#print-schedule-container .sched-open-tag{ font-size:12px; }
+#print-schedule-container .closure-art,
+#print-schedule-container .closure-wash{
+  position:absolute;
+}
 @media print{
-  body.printing-schedule > *:not(#print-schedule-container){ display:none !important; }
-  body.printing-schedule #print-schedule-container{ display:block !important; padding:20px; }
-  body.printing-schedule #print-schedule-container h2{ font-family:var(--font-display); margin-bottom:14px; }
-  body.printing-schedule .sched-cell, body.printing-schedule .sched-name{ break-inside:avoid; }
-  body.printing-schedule .sched-scroll{ overflow:visible; }
-  body.printing-schedule .sched-grid > .sched-head:first-child,
-  body.printing-schedule .sched-grid > .sched-name,
-  body.printing-schedule .sched-role-label{
-    position:static;
-    box-shadow:none;
+  body.printing-schedule{ page:schedule-sheet; background:#fff !important; }
+  /* visibility, not display:none. Chromium cancels window.print() when the
+     clicked control is display:none in the print stylesheet. */
+  body.printing-schedule > *:not(#print-schedule-container){
+    visibility:hidden !important;
+    position:absolute !important;
+    height:0 !important;
+    overflow:hidden !important;
+    margin:0 !important;
+    padding:0 !important;
+  }
+  body.printing-schedule #print-schedule-container{
+    display:block !important;
+    visibility:visible !important;
+    position:static !important;
+    width:auto !important;
+    padding:0 !important;
   }
 }
 
