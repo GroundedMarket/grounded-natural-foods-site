@@ -11392,20 +11392,21 @@ function weekBoxHTML(weekKey, monday, hideHours) {
   const closures = days.map((dk, i) => closureForScheduleDate(isoDate(addDays(monday, i))));
   roles.forEach((role) => {
     rows += `<div class="sched-role-row"><span class="sched-role-label">${escHtml(role)}</span></div>`;
-    db.employees.filter((e) => employeeShowsInWeek(e, weekKey) && e.role === role).forEach((emp) => {
+    db.employees.filter((e) => employeeShowsInWeek(e, weekKey) && e.role === role).forEach((emp, empIndex) => {
       const canEditRow = session.isMaster || (!session.isMaster && session.employeeId === emp.id);
       const isSelf = !session.isMaster && session.employeeId === emp.id;
       const selfClass = isSelf ? " own-row" : "";
+      const shade = empIndex % 2 === 1 ? " print-shade" : "";
       const showHours = !hideHours && (session.isMaster || isSelf);
       const hoursLabel = showHours ? `<span class="sched-hours-label">${round1(weeklyHoursForEmployee(weekKey, emp.id))} hrs</span>` : "";
-      rows += `<div class="sched-name${selfClass}"><div class="sched-name-row">${session.isMaster && !hideHours ? `<button class="magic-btn" title="Fill typical schedule" onclick="magicFill('${weekKey}','${emp.id}')">🪄</button>` : ""}${emp.keyholder ? "🔑 " : ""}<span style="cursor:pointer" onclick="showProfile('${emp.id}')">${emp.name}</span></div>${hoursLabel}</div>`;
+      rows += `<div class="sched-name${selfClass}${shade}"><div class="sched-name-row">${session.isMaster && !hideHours ? `<button class="magic-btn" title="Fill typical schedule" onclick="magicFill('${weekKey}','${emp.id}')">🪄</button>` : ""}${emp.keyholder ? "🔑 " : ""}<span style="cursor:pointer" onclick="showProfile('${emp.id}')">${emp.name}</span></div>${hoursLabel}</div>`;
       days.forEach((dk, i) => {
         const date = addDays(monday, i);
         const dateISO = isoDate(date);
         const closure = closures[i];
         const closedClass = closure ? " is-closed" : "";
         if (emp.deactivateDate && dateISO >= emp.deactivateDate) {
-          rows += `<div class="sched-cell${closedClass}${isSelf ? " own-row" : ""}" data-day-col="${
+          rows += `<div class="sched-cell${closedClass}${shade}${isSelf ? " own-row" : ""}" data-day-col="${
             i + 2
           }"></div>`;
           return;
@@ -11442,7 +11443,7 @@ function weekBoxHTML(weekKey, monday, hideHours) {
             )}">🚫${hasShift ? "" : ` <span class="sched-unavail-text">${unavailLabel}</span>`}</div>`
           : "";
         const openNote = closure ? "" : noteText;
-        rows += `<div class="sched-cell${closedClass}${!closure && isReq && !hasShift ? " request" : ""}${!closure && unavailLabel && !hasShift ? " unavail-heads-up" : ""}${isSelf ? " own-row" : ""}" data-day-col="${
+        rows += `<div class="sched-cell${closedClass}${shade}${!closure && isReq && !hasShift ? " request" : ""}${!closure && unavailLabel && !hasShift ? " unavail-heads-up" : ""}${isSelf ? " own-row" : ""}" data-day-col="${
           i + 2
         }" ${clickable}>${label}${unavailFlag}${openNote}</div>`;
       });
@@ -11932,6 +11933,40 @@ function fitPrintedSchedule(container) {
   }
   container.classList.remove("measuring");
 }
+// Home Screen (standalone) has no print sheet. A normal Safari tab does,
+// as long as window.print() runs in the tap, before any focus change.
+function scheduleIsHomeScreen() {
+  if (typeof navigator !== "undefined" && navigator.standalone === true) return true;
+  if (typeof window.matchMedia !== "function") return false;
+  return window.matchMedia("(display-mode: standalone)").matches;
+}
+function inlineStylesheetText() {
+  let css = "";
+  Array.prototype.forEach.call(document.styleSheets, (sheet) => {
+    let rules;
+    try {
+      rules = sheet.cssRules;
+    } catch (err) {
+      return;
+    }
+    if (!rules) return;
+    for (let i = 0; i < rules.length; i++) css += rules[i].cssText + "\n";
+  });
+  return css;
+}
+function printFromHomeScreen(markup) {
+  const win = window.open("", "_blank");
+  if (!win) {
+    window.print();
+    return;
+  }
+  win.document.open();
+  win.document.write(
+    `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Weekly Schedule</title><style>${inlineStylesheetText()}html,body{margin:0;background:#fff;}#print-schedule-container{display:block !important;visibility:visible !important;position:static !important;width:auto !important;}</style></head><body class="printing-schedule"><div id="print-schedule-container">${markup}</div></body></html>`
+  );
+  win.document.close();
+  win.print();
+}
 function printSchedule() {
   const monday = addDays(startOfWeekMonday(new Date()), scheduleWeekOffset * 7);
   const weekKey = weekKeyOf(monday);
@@ -11943,14 +11978,14 @@ function printSchedule() {
   )} — Weekly Schedule</h2>${gridHTML}</div>`;
   document.body.classList.add("printing-schedule");
   fitPrintedSchedule(container);
-  // The print rules hide every body child except this sheet, including the
-  // button that was just clicked. Chromium drops the dialog when that
-  // control is display:none under @media print, so focus moves onto the
-  // sheet (which stays visible) before print() runs.
-  const heading = container.querySelector("h2");
-  if (heading) {
-    heading.tabIndex = -1;
-    heading.focus({ preventScroll: true });
+  // iPad Safari shows the print sheet only while this tap is still the user
+  // activation. Focusing the sheet blurs the button (the sheet is
+  // display:none on screen) and WebKit drops the tap, so print() is next,
+  // with no focus, timer, or frame in between. A Home Screen icon has no
+  // print sheet at all; that case opens a Safari window and prints there.
+  if (scheduleIsHomeScreen()) {
+    printFromHomeScreen(container.innerHTML);
+    return;
   }
   window.print();
 }
