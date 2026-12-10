@@ -68,6 +68,12 @@ var DeliPhotos = (function () {
     return String(value || "").replace(/\s+/g, " ").trim().toLowerCase();
   }
 
+  /* Smoked Gouda's file was replaced. The old ?v=8 URL is still cached. */
+  function cacheQuery(path) {
+    if (path === "assets/deli-photos/smoked-gouda.webp") return "?v=9";
+    return "?v=8";
+  }
+
   function photoFor(item) {
     if (!item) return "";
     var override = String(item.photoUrl || "").trim();
@@ -76,7 +82,7 @@ var DeliPhotos = (function () {
     var i;
     for (i = 0; i < names.length; i++) {
       var key = normalize(names[i]);
-      if (BY_TOAST[key]) return BY_TOAST[key] + "?v=8";
+      if (BY_TOAST[key]) return BY_TOAST[key] + cacheQuery(BY_TOAST[key]);
     }
     return "";
   }
