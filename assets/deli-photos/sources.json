@@ -496,13 +496,14 @@
   {
     "toastName": "Smoked Gouda",
     "file": "assets/deli-photos/smoked-gouda.webp",
-    "page": "https://www.boarshead.com/products/detail/1741653275-deli-sliced-smoked-gouda-cheese",
+    "page": "https://www.boarshead.com/products/detail/1543404148-smoked-gouda-cheese-pre-cut",
     "title": "Smoked Gouda Cheese",
-    "bytes": 16632,
+    "bytes": 47070,
     "size": [
-      600,
-      527
-    ]
+      596,
+      600
+    ],
+    "note": "Labeled wheel from the product thumbnail, background removed. The deli-sliced page hero is an unlabeled lifestyle photo."
   },
   {
     "toastName": "Chipotle Gouda",

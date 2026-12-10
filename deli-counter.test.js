@@ -559,7 +559,7 @@ test("a Boar's Head photo follows the Toast name, and a saved URL replaces it", 
   assert.match(Photos.photoFor({ toastName: "Ham Spiral Sliced" }), /assets\/deli-photos\/spiral-ham\.webp\?v=8$/);
   assert.match(Photos.photoFor({ toastName: "Classic Rst Turkey Breast" }), /classic-roast-turkey\.webp\?v=8$/);
   assert.match(Photos.photoFor({ toastName: "Classic Roast Turkey Brst" }), /classic-roast-turkey\.webp\?v=8$/);
-  assert.match(Photos.photoFor({ toastName: "Smoked Gouda" }), /assets\/deli-photos\/smoked-gouda\.webp\?v=8$/);
+  assert.match(Photos.photoFor({ toastName: "Smoked Gouda" }), /assets\/deli-photos\/smoked-gouda\.webp\?v=9$/);
   assert.match(Photos.photoFor({ toastName: "Smoked Cheddar" }), /smoked-cheddar\.webp\?v=8$/);
   assert.match(Photos.photoFor({ toastName: "Wisconsin Smoked Cheddar" }), /smoked-cheddar\.webp\?v=8$/);
   assert.match(Photos.photoFor({ displayName: "Smoked Wisconsin Cheddar" }), /smoked-cheddar\.webp\?v=8$/);
