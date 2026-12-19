@@ -114,6 +114,8 @@ body.dark-mode .btn:not(.outline):not(.danger){ background:#c9893e; color:#2a1d1
 /* ---------- deli ledger ---------- */
 .diet-legend{ font-family:var(--font-hand); font-size:19px; }
 .deli-hours{ font-family:var(--font-mono); }
+.deli-saturday-note{ font-family:var(--font-hand); font-size:21px; color:var(--terracotta); }
+.saturday-held-tag{ font-family:var(--font-mono); }
 .deli-box{ background:transparent; border:0; border-radius:0; padding:0; margin-bottom:22px; }
 .deli-box h3{ font-family:var(--font-display); font-weight:600; font-size:21px; color:var(--ink); border-bottom:1.5px solid var(--ink-soft); padding-bottom:3px; }
 .deli-box h3 .price,.deli-box .price{ font-family:var(--font-mono); font-size:15px; color:var(--terracotta); }
