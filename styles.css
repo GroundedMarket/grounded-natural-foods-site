@@ -145,6 +145,9 @@ html, body{ overflow-x:hidden; width:100%; }
 
 /* deli */
 .deli-hours{ font-family:var(--font-mono); font-size:12.5px; color:var(--ink-soft); display:flex; gap:10px; margin:6px 0 10px; }
+.deli-saturday-note{ font-family:var(--font-hand); font-size:20px; color:var(--terracotta); line-height:1.15; margin:0 0 10px; }
+.saturday-held-item{ opacity:0.78; }
+.saturday-held-tag{ display:inline-block; color:var(--brown-light); font-size:11px; font-weight:700; letter-spacing:0.02em; margin-left:4px; }
 .deli-grid{ display:grid; grid-template-columns:1fr 1fr; gap:22px; margin-top:18px; }
 @media (max-width:640px){ .deli-grid{ grid-template-columns:1fr; } }
 .deli-box{ border:1px solid var(--line); border-radius:10px; padding:16px 18px; background:var(--cream); margin-bottom:16px; }

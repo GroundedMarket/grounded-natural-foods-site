@@ -36,6 +36,18 @@ function isoDate(d) {
 function todayISO() {
   return isoDate(new Date());
 }
+function storeWallClock(now) {
+  return typeof DeliSaturday !== "undefined"
+    ? DeliSaturday.wallClock(now)
+    : now instanceof Date
+    ? now
+    : new Date();
+}
+function storeTodayISO() {
+  return typeof DeliSaturday !== "undefined"
+    ? DeliSaturday.todayISO()
+    : todayISO();
+}
 // Small filter icon + "Date" label — used only next to actual date FILTERS
 // (narrowing a list you're searching), never next to a date you're
 // entering as data (pickup date, expiration date, time off dates, etc.),
@@ -46,13 +58,46 @@ const DATE_FILTER_LABEL = `<span class="date-filter-label"><svg viewBox="0 0 24 
 // click-to-add and the "+ Soup" picker inside Place Order, so they can't
 // drift out of sync with each other.
 function soupIsAddable(dateISO) {
-  const today = todayISO();
+  const today = storeTodayISO();
   if (dateISO < today) return false;
   if (dateISO === today) {
-    const now = new Date();
+    const now = storeWallClock();
     if (now.getHours() * 60 + now.getMinutes() >= 14 * 60) return false;
   }
   return true;
+}
+function isStoreSaturday() {
+  return typeof DeliSaturday !== "undefined" && DeliSaturday.isSaturday();
+}
+function saturdayKitchenNoticeText() {
+  return typeof DeliSaturday !== "undefined"
+    ? DeliSaturday.NOTICE
+    : "On Saturdays we only have Grab & Go. Paninis and Nutrition Bowls aren't available to order today.";
+}
+function showSaturdayKitchenNotice() {
+  openModal(`<h3>Saturdays Are Grab &amp; Go</h3>
+    <p class="deli-saturday-note">${escHtml(saturdayKitchenNoticeText())}</p>
+    <div class="modal-actions"><button class="btn" onclick="closeModal()">Got it</button></div>`);
+}
+function saturdayBlocksBox(box) {
+  return (
+    isStoreSaturday() &&
+    typeof DeliSaturday !== "undefined" &&
+    DeliSaturday.isRestrictedBox(box)
+  );
+}
+function saturdayBlocksItemId(itemId) {
+  const box = db.deliBoxes.find((b) =>
+    (db.deliItemLists[b.id] || []).some((i) => i.id === itemId)
+  );
+  return saturdayBlocksBox(box);
+}
+function saturdayBlocksCart(cart) {
+  return (
+    isStoreSaturday() &&
+    typeof DeliSaturday !== "undefined" &&
+    DeliSaturday.cartHasRestrictedItems(cart)
+  );
 }
 function startOfWeekMonday(d) {
   const date = new Date(d);
@@ -2471,7 +2516,7 @@ function soupSizePriceLabel() {
 /* ---- Deli (public) ---- */
 function renderDeliPanel() {
   const monday = addDays(
-    startOfWeekMonday(new Date()),
+    startOfWeekMonday(storeWallClock()),
     publicDeliWeekOffset * 7
   );
   document.getElementById("deli-week-range").textContent = fmtWeekRange(monday);
@@ -2501,7 +2546,9 @@ function renderDeliGrid(monday) {
       const soup = db.soups.find((s) => s.id === sid);
       const clickAttrs =
         soup && !soup.soldOut && soupIsAddable(dateISO)
-          ? ` style="cursor:pointer" onclick="quickAddSoup('${dateISO}','${label}','${soup.id}')"`
+          ? isStoreSaturday()
+            ? ` style="cursor:pointer" onclick="showSaturdayKitchenNotice()"`
+            : ` style="cursor:pointer" onclick="quickAddSoup('${dateISO}','${label}','${soup.id}')"`
           : "";
       const soldOutTag =
         soup && soup.soldOut
@@ -2539,6 +2586,15 @@ function renderDeliGrid(monday) {
             item.desc
           }</div></div>`;
         }
+        if (saturdayBlocksBox(boxDef)) {
+          return `<div class="deli-item saturday-held-item" style="cursor:pointer" onclick="showSaturdayKitchenNotice()"><div class="deli-item-name">${
+            item.name
+          } ${diettags(
+            item
+          )} ${itemPrice} <span class="saturday-held-tag">Monday–Friday</span>${inspectBtn}</div><div class="deli-item-desc">${
+            item.desc
+          }</div></div>`;
+        }
         return `<div class="deli-item" style="cursor:pointer" onclick="quickAddToCart('${
           item.id
         }')"><div class="deli-item-name">${item.name} ${diettags(
@@ -2562,11 +2618,20 @@ function renderDeliGrid(monday) {
         ? db.settings.customPaniniPrice
         : db.settings.customSaladPrice;
     const title = type === "panini" ? "Custom Panini" : "Custom Salad";
+    const saturdayHold = isStoreSaturday();
     return `<div class="deli-box"><h3>${title} ${
       price ? `<span class="price">$${price}</span>` : ""
     }</h3>
-      <p class="empty-note">Build your own from our custom bar.</p>
-      <button class="btn small" onclick="openCustomBuilderModal('${type}')">Customize</button>
+      <p class="empty-note">${
+        saturdayHold
+          ? "The custom bar is Monday–Friday. Saturdays are Grab & Go only."
+          : "Build your own from our custom bar."
+      }</p>
+      <button class="btn small" onclick="${
+        saturdayHold
+          ? "showSaturdayKitchenNotice()"
+          : `openCustomBuilderModal('${type}')`
+      }">${saturdayHold ? "Saturday: Grab &amp; Go only" : "Customize"}</button>
     </div>`;
   }
 
@@ -2598,7 +2663,7 @@ function inspectDeliItem(boxId, itemId) {
   const boxDef = db.deliBoxes.find((b) => b.id === boxId);
   const item = (db.deliItemLists[boxId] || []).find((i) => i.id === itemId);
   if (!boxDef || !item) return;
-  const monday = addDays(startOfWeekMonday(new Date()), publicDeliWeekOffset * 7);
+  const monday = addDays(startOfWeekMonday(storeWallClock()), publicDeliWeekOffset * 7);
   const data = (weeklyMenu(weekKeyOf(monday)) || {})[boxId];
   const priceLabel = boxDef.individualPricing
     ? item.price
@@ -2627,7 +2692,9 @@ function inspectDeliItem(boxId, itemId) {
       ${
         item.soldOut
           ? `<button class="btn" disabled>Sold Out</button>`
-          : `<button class="btn" onclick="closeModal();quickAddToCart('${item.id}')">Add to Cart</button>`
+          : saturdayBlocksBox(boxDef)
+            ? `<button class="btn" onclick="closeModal();showSaturdayKitchenNotice()">Saturday: Grab &amp; Go only</button>`
+            : `<button class="btn" onclick="closeModal();quickAddToCart('${item.id}')">Add to Cart</button>`
       }
     </div>
   </div>`);
@@ -2682,7 +2749,7 @@ let cartBeforeEditingOrder = null;
 // No manual toggle, no "only on Sundays" special case — this fully
 // replaces that older system.
 function currentOrderWeekMonday() {
-  const now = new Date();
+  const now = storeWallClock();
   const thisMonday = startOfWeekMonday(now);
   const rollover = addDays(thisMonday, 5); // Saturday of this week
   rollover.setHours(14, 0, 0, 0);
@@ -2708,6 +2775,11 @@ function _renderPlaceOrderModal() {
         ? "These get added to your change request, not a new order."
         : `Ordering for pickup ${fmtWeekRange(monday)}`
     }</p>
+    ${
+      isStoreSaturday() && !stagingRequest
+        ? `<p class="deli-saturday-note">${escHtml(saturdayKitchenNoticeText())}</p>`
+        : ""
+    }
     <div class="modal-actions" style="justify-content:flex-start;flex-wrap:wrap;margin-bottom:10px">
       <button class="btn small outline" onclick="openSoupOrderModal()">+ Soup</button>
       <button class="btn small outline" onclick="openCustomBuilderModal('panini')">+ Custom Panini</button>
@@ -2738,6 +2810,12 @@ function _renderPlaceOrderModal() {
                     return `<div class="search-panel-row" style="display:flex;justify-content:space-between;align-items:center;opacity:0.6">
                 <span>${item.name} ${diettags(item)}${itemPrice}</span>
                 <span style="color:var(--red-flag);font-size:12px;font-weight:700">Sold Out</span>
+              </div>`;
+                  }
+                  if (saturdayBlocksBox(box)) {
+                    return `<div class="search-panel-row" style="display:flex;justify-content:space-between;align-items:center;opacity:0.7">
+                <span>${item.name} ${diettags(item)}${itemPrice}</span>
+                <button class="btn small outline" onclick="showSaturdayKitchenNotice()">Saturday: Grab &amp; Go only</button>
               </div>`;
                   }
                   return `<div class="search-panel-row" style="display:flex;justify-content:space-between;align-items:center">
@@ -2838,6 +2916,10 @@ function addItemToCartCore(itemId) {
     ? (db.deliItemLists[box.id] || []).find((i) => i.id === itemId)
     : null;
   if (!item || item.soldOut) return null;
+  if (saturdayBlocksBox(box)) {
+    showSaturdayKitchenNotice();
+    return null;
+  }
   const existing = orderCart.find(
     (l) => l.kind === "menu" && l.itemId === itemId
   );
@@ -2856,6 +2938,10 @@ function addItemToCartCore(itemId) {
 }
 // Called from inside the "Place an Order" modal.
 function addToOrderCart(itemId) {
+  if (saturdayBlocksItemId(itemId)) {
+    showSaturdayKitchenNotice();
+    return;
+  }
   addItemToCartCore(itemId);
   renderPlaceOrderModal();
   renderPublicCartWidget();
@@ -2866,22 +2952,26 @@ function addToOrderCart(itemId) {
 // week (see currentOrderWeekMonday) — browsing a different week on the
 // public grid doesn't make it orderable.
 function isOrderableDeliWeekOffset(offset) {
-  const browsedMonday = addDays(startOfWeekMonday(new Date()), offset * 7);
+  const browsedMonday = addDays(startOfWeekMonday(storeWallClock()), offset * 7);
   const openMonday = currentOrderWeekMonday();
   return isoDate(browsedMonday) === isoDate(openMonday);
-}
-function showWrongDeliWeekNotice() {
-  openModal(`<h3>That Menu Isn't Orderable Right Now</h3>
-    <p style="color:var(--ink-soft)">You're browsing a different week than what's currently open for ordering. Please switch to this week's menu to add items to your cart.</p>
-    <div class="modal-actions"><button class="btn" onclick="closeModal();publicDeliWeekOffset=0;renderDeliPanel();">Go to This Week's Menu</button></div>`);
 }
 function quickAddToCart(itemId) {
   if (!isOrderableDeliWeekOffset(publicDeliWeekOffset)) {
     showWrongDeliWeekNotice();
     return;
   }
+  if (saturdayBlocksItemId(itemId)) {
+    showSaturdayKitchenNotice();
+    return;
+  }
   const item = addItemToCartCore(itemId);
   if (item) renderPublicCartWidget();
+}
+function showWrongDeliWeekNotice() {
+  openModal(`<h3>That Menu Isn't Orderable Right Now</h3>
+    <p style="color:var(--ink-soft)">You're browsing a different week than what's currently open for ordering. Please switch to this week's menu to add items to your cart.</p>
+    <div class="modal-actions"><button class="btn" onclick="closeModal();publicDeliWeekOffset=0;renderDeliPanel();">Go to This Week's Menu</button></div>`);
 }
 function updateCartQty(idx, val) {
   const q = parseInt(val, 10);
@@ -3148,6 +3238,10 @@ function addCoffeeToCart(itemId, addonQuantities, milkId, flavorIds) {
 }
 
 function openSoupOrderModal() {
+  if (isStoreSaturday()) {
+    showSaturdayKitchenNotice();
+    return;
+  }
   const monday = currentOrderWeekMonday();
   const options = [];
   for (let i = 0; i < 5; i++) {
@@ -3205,6 +3299,10 @@ function openSoupOrderModal() {
     <div class="modal-actions"><button class="btn outline" onclick="renderPlaceOrderModal()">Back to Order</button></div>`);
 }
 function addSoupToCartCore(dateISO, dayLabel, soupName, sizeName, price) {
+  if (isStoreSaturday()) {
+    showSaturdayKitchenNotice();
+    return;
+  }
   const label = `${soupName}${
     sizeName ? ` (${sizeName})` : ""
   } — ${dayLabel}'s soup`;
@@ -3212,6 +3310,10 @@ function addSoupToCartCore(dateISO, dayLabel, soupName, sizeName, price) {
 }
 // Called from the "+ Soup" picker inside the Place Order modal.
 function addSoupToCart(dateISO, dayLabel, soupName, sizeName, price) {
+  if (isStoreSaturday()) {
+    showSaturdayKitchenNotice();
+    return;
+  }
   addSoupToCartCore(dateISO, dayLabel, soupName, sizeName, price);
   renderPlaceOrderModal();
   renderPublicCartWidget();
@@ -3219,6 +3321,10 @@ function addSoupToCart(dateISO, dayLabel, soupName, sizeName, price) {
 // Called from clicking a soup directly on the public homepage — same cart,
 // but shouldn't force-open the Place Order modal if it isn't already open.
 function quickAddSoupWithSize(dateISO, dayLabel, soupName, sizeName, price) {
+  if (isStoreSaturday()) {
+    showSaturdayKitchenNotice();
+    return;
+  }
   addSoupToCartCore(dateISO, dayLabel, soupName, sizeName, price);
   closeModal();
   renderPublicCartWidget();
@@ -3228,6 +3334,10 @@ function quickAddSoupWithSize(dateISO, dayLabel, soupName, sizeName, price) {
 function quickAddSoup(dateISO, dayLabel, soupId) {
   if (!isOrderableDeliWeekOffset(publicDeliWeekOffset)) {
     showWrongDeliWeekNotice();
+    return;
+  }
+  if (isStoreSaturday()) {
+    showSaturdayKitchenNotice();
     return;
   }
   const soup = db.soups.find((s) => s.id === soupId);
@@ -3266,6 +3376,10 @@ function quickAddSoup(dateISO, dayLabel, soupId) {
     <div class="modal-actions"><button class="btn outline" onclick="closeModal()">Cancel</button></div>`);
 }
 function openCustomBuilderModal(type) {
+  if (isStoreSaturday()) {
+    showSaturdayKitchenNotice();
+    return;
+  }
   customBuilderState = { type, selections: [], note: "" };
   renderCustomBuilderModal();
 }
@@ -3346,6 +3460,10 @@ function toggleCustomSelection(boxId, itemId) {
   renderCustomBuilderModal();
 }
 function addCustomToCart() {
+  if (isStoreSaturday()) {
+    showSaturdayKitchenNotice();
+    return;
+  }
   const totalUpcharge = customBuilderState.selections.reduce(
     (sum, s) => sum + (s.upcharge || 0),
     0
@@ -3386,7 +3504,7 @@ function checkoutTimeValue(raw) {
 }
 function checkoutDeliTimes(dateISO, needsPaniniWindow) {
   if (!dateISO || typeof DeliCounter === "undefined") return [];
-  const now = new Date();
+  const now = storeWallClock();
   const closed = db.closedDates || [];
   const settings =
     typeof deliRuntimeSettings === "function" ? deliRuntimeSettings() : {};
@@ -3405,7 +3523,7 @@ function checkoutDeliTimes(dateISO, needsPaniniWindow) {
 }
 function checkoutDeliDates(weekMin, weekMax, deliOnly) {
   if (typeof DeliCounter === "undefined") return [];
-  const now = new Date();
+  const now = storeWallClock();
   const closed = db.closedDates || [];
   const settings =
     typeof deliRuntimeSettings === "function" ? deliRuntimeSettings() : {};
@@ -3433,6 +3551,10 @@ function updateOrderCheckoutTimes(dateISO) {
     : '<option value="">No times open</option>';
 }
 function openOrderCheckoutModal() {
+  if (saturdayBlocksCart(orderCart)) {
+    showSaturdayKitchenNotice();
+    return;
+  }
   const monday = currentOrderWeekMonday();
   const weekMin = isoDate(monday);
   const weekMax = isoDate(addDays(monday, 6));
@@ -3498,6 +3620,11 @@ function openOrderCheckoutModal() {
         : ""
     }
     ${hint}
+    ${
+      isStoreSaturday()
+        ? `<p class="deli-saturday-note">${escHtml(saturdayKitchenNoticeText())}</p>`
+        : ""
+    }
     <div class="field"><label>Name</label><input type="text" id="ord-name" value="${
       account ? escHtmlAttr(account.name || "") : ""
     }"></div>
@@ -3534,8 +3661,8 @@ function validatePickup(dateISO, timeStr, needsPaniniWindow) {
       return "Pickup hours are 9:00 AM to 6:00 PM, Monday through Friday.";
   }
 
-  const isToday = dateISO === todayISO();
-  const now = new Date();
+  const isToday = dateISO === storeTodayISO();
+  const now = storeWallClock();
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
   const nowDow = now.getDay();
 
@@ -3590,6 +3717,14 @@ function submitOrder(weekMin, weekMax) {
     submitDeliOnlyFromCart({ name, phone, date, time, notes, btn });
     return;
   }
+  const saturdayMessage =
+    typeof DeliSaturday !== "undefined"
+      ? DeliSaturday.saturdayOrderMessage(orderCart)
+      : "";
+  if (saturdayMessage) {
+    showSaturdayKitchenNotice();
+    return;
+  }
   if (date < weekMin || date > weekMax) {
     alert(`Pickup has to be between ${weekMin} and ${weekMax} for this order — that's the week this menu covers. Please pick a date in that range.`);
     return;
@@ -3602,7 +3737,7 @@ function submitOrder(weekMin, weekMax) {
   }
   if (hasDeli) {
     const when = DeliCounter.validatePickup(date, time, {
-      now: new Date(),
+      now: storeWallClock(),
       closedDates: db.closedDates || [],
       settings: typeof deliRuntimeSettings === "function" ? deliRuntimeSettings() : {},
     });
@@ -3645,7 +3780,7 @@ function deliBuildFromCart(name, phone, date, time, notes) {
     pickupDate: date,
     pickupTime: time,
     notes: notes || "",
-    now: new Date(),
+    now: storeWallClock(),
     closedDates: db.closedDates || [],
     threshold: typeof deliThreshold === "function" ? deliThreshold() : 0.25,
     settings: typeof deliRuntimeSettings === "function" ? deliRuntimeSettings() : {},
@@ -4453,6 +4588,10 @@ function cancelAddingItemsToRequest() {
   renderOrderChangeRequestModal();
 }
 function finishAddingItemsToRequest() {
+  if (saturdayBlocksCart(orderCart)) {
+    showSaturdayKitchenNotice();
+    return;
+  }
   orderChangeRequestState.addedItems = orderChangeRequestState.addedItems.concat(
     orderCart.map((l) => ({ lineId: newId("li"), ...l }))
   );
@@ -4593,7 +4732,7 @@ function reorderLocalOrder(orderId) {
   let skipped = 0;
   (order.items || []).forEach((item) => {
     const match = reorderableItem(item, weekKey);
-    if (match) {
+    if (match && !saturdayBlocksCart([match])) {
       const clean = { ...match };
       delete clean.done;
       rebuilt.push(clean);
@@ -4601,6 +4740,10 @@ function reorderLocalOrder(orderId) {
       skipped++;
     }
   });
+  if (!rebuilt.length && isStoreSaturday() && (order.items || []).some((item) => DeliSaturday.isRestrictedLine(item))) {
+    showSaturdayKitchenNotice();
+    return;
+  }
   if (!rebuilt.length) {
     alert("None of the items from that order are on this week's menu anymore.");
     return;

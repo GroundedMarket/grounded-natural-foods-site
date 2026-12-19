@@ -313,8 +313,8 @@ test("the produce ad editor saves order on the deal documents masters already wr
 
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   assert.match(html, /produce-order\.js\?v=1/);
-  assert.match(html, /app\.js\?v=94/);
+  assert.match(html, /app\.js\?v=95/);
   const orderSrc = html.indexOf("produce-order.js");
-  const appSrc = html.indexOf("app.js?v=94");
+  const appSrc = html.indexOf("app.js?v=95");
   assert.ok(orderSrc > 0 && appSrc > orderSrc);
 });
