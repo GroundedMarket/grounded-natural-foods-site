@@ -263,6 +263,8 @@ body.produce-dragging, body.produce-dragging *{ -webkit-user-select:none; user-s
 .portal-tabs{ display:flex; gap:4px; overflow-x:auto; flex:1; }
 .portal-tab{ background:none; border:none; color:rgba(255,255,255,0.75); padding:8px 14px; border-radius:8px 8px 0 0; font-size:13.5px; white-space:nowrap; }
 .portal-tab.active{ background:var(--cream); color:var(--green-deep); font-weight:600; }
+.portal-tab-badge{ display:inline-block; min-width:1.15em; margin-left:6px; padding:1px 6px; border-radius:999px; background:var(--terracotta); color:#fff; font-size:11px; font-weight:700; line-height:1.35; vertical-align:middle; }
+.portal-tab.active .portal-tab-badge{ background:var(--terracotta); color:#fff; }
 .portal-user{ font-family:var(--font-mono); font-size:11.5px; opacity:0.8; white-space:nowrap; display:none; }
 @media (min-width:720px){ .portal-user{ display:inline; } }
 .logout-btn{ margin-left:auto; white-space:nowrap; }
