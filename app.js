@@ -4933,6 +4933,7 @@ function setTab(t) {
 let scheduleRequestSectionsOpen = {
   timeOff: null,
   timeOffPast: null,
+  pickupRequests: null,
   shiftSwap: null,
   shiftSwapPast: null,
 };
@@ -10478,6 +10479,7 @@ function scheduleHTML() {
       .sort((a, b) =>
         reqDateRange(a).startDate.localeCompare(reqDateRange(b).startDate)
       );
+    html += `<div class="schedule-request-boards">`;
     html += `<details ${scheduleDetailsOpenAttr("timeOff", false)} style="margin-top:10px">
       <summary class="section-title" style="cursor:pointer;display:inline-flex" onclick="noteScheduleSectionToggle('timeOff', this.parentElement)">Time Off Requests${
         pendingTimeOff.length
@@ -10510,6 +10512,8 @@ function scheduleHTML() {
           .join("")
       : '<p class="empty-note">No pending requests.</p>';
     html += `</details>`;
+    html += pickupRequestsSectionHTML();
+    html += `</div>`;
     html += shiftSwapSectionHTML();
 
     const monday = addDays(startOfWeekMonday(new Date()), scheduleWeekOffset * 7);
@@ -11293,6 +11297,7 @@ function respondShiftSwapAsMaster(id, approve) {
   // including when this decision clears the last pending request, which
   // used to fall back to the closed default and reveal the weekly schedule.
   scheduleRequestSectionsOpen.shiftSwap = true;
+  if (isOpenShiftId(r.targetId)) scheduleRequestSectionsOpen.pickupRequests = true;
   if (!approve) {
     r.status = "denied_by_master";
     fsdb
@@ -11474,10 +11479,65 @@ function shiftSwapCardHTML(r) {
     }
   </div>`;
 }
+function isOpenShiftPickup(r) {
+  return !!(r && isOpenShiftId(r.targetId));
+}
+function pendingPickupRequests() {
+  return db.shiftSwaps
+    .filter((r) => isOpenShiftPickup(r) && r.status === "pending_master")
+    .sort((a, b) => {
+      const aDate = a.targetShiftRef
+        ? StoreClosures.scheduleDateForDay(a.targetShiftRef.weekKey, a.targetShiftRef.dayKey)
+        : "";
+      const bDate = b.targetShiftRef
+        ? StoreClosures.scheduleDateForDay(b.targetShiftRef.weekKey, b.targetShiftRef.dayKey)
+        : "";
+      return aDate.localeCompare(bDate);
+    });
+}
+function pickupShiftWhenLabel(r) {
+  const ref = r && r.targetShiftRef;
+  if (!ref || !ref.weekKey || !ref.dayKey) return "Shift unavailable";
+  const dateISO = StoreClosures.scheduleDateForDay(ref.weekKey, ref.dayKey);
+  const shift = (((db.schedule[ref.weekKey] || {})[r.targetId] || {})[ref.dayKey]) || null;
+  const timeLabel = shift
+    ? ` ${formatTime12hr(shift.start)} - ${formatTime12hr(shift.end)}`
+    : "";
+  return `${dateISO}${timeLabel}`;
+}
+function pickupRequestCardHTML(r) {
+  const emp = db.employees.find((e) => e.id === r.requesterId);
+  return `<div class="card"><strong>${
+    emp ? emp.name : "—"
+  }</strong> — ${pickupShiftWhenLabel(r)} — <strong>pending</strong>
+        ${timeOffSubmittedHTML(r)}
+        <div class="modal-actions" style="justify-content:flex-start;margin-top:8px">
+          <button class="btn small" onclick="respondShiftSwapAsMaster('${r.id}',true)">Approve</button><button class="btn small danger" onclick="respondShiftSwapAsMaster('${r.id}',false)">Deny</button>
+        </div></div>`;
+}
+function pickupRequestsSectionHTML() {
+  const pending = pendingPickupRequests();
+  return `<details ${scheduleDetailsOpenAttr(
+    "pickupRequests",
+    pending.length > 0
+  )} style="margin-top:10px">
+      <summary class="section-title" style="cursor:pointer;display:inline-flex" onclick="noteScheduleSectionToggle('pickupRequests', this.parentElement)">Pickup Requests${
+        pending.length
+          ? ` <span class="pill" style="margin-left:8px">${pending.length}</span>`
+          : ""
+      }</summary>
+      <p style="font-size:12.5px;color:var(--ink-soft);margin:8px 0">Pending open-shift pickup requests. Approve to put the shift on that employee's schedule.</p>
+      ${
+        pending.length
+          ? pending.map(pickupRequestCardHTML).join("")
+          : '<p class="empty-note">No pending pickup requests.</p>'
+      }
+    </details>`;
+}
 function shiftSwapSectionHTML() {
   if (session.isDisplay) return "";
   const mine = session.isMaster
-    ? db.shiftSwaps
+    ? db.shiftSwaps.filter((r) => !isOpenShiftPickup(r) || r.status !== "pending_master")
     : db.shiftSwaps.filter(
         (r) =>
           r.requesterId === session.employeeId ||

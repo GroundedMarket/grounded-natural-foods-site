@@ -28,6 +28,6 @@ test("Print Schedule calls window.print on that click and fits a landscape page"
     false
   );
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.match(html, /app\.js\?v=96/);
-  assert.match(html, /styles\.css\?v=57/);
+  assert.match(html, /app\.js\?v=97/);
+  assert.match(html, /styles\.css\?v=58/);
 });
