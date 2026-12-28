@@ -110,9 +110,9 @@ test("the weekly deli page shows the Saturday note and loads the helper before a
   assert.match(html, /Saturdays: Grab &amp; Go only/);
   assert.match(html, /no Paninis or Nutrition Bowls/);
   assert.match(html, /deli-saturday\.js\?v=1/);
-  assert.match(html, /app\.js\?v=95/);
+  assert.match(html, /app\.js\?v=97/);
   const helper = html.indexOf("deli-saturday.js");
-  const app = html.indexOf("app.js?v=95");
+  const app = html.indexOf("app.js?v=97");
   assert.ok(helper > 0 && app > helper);
 
   const appSrc = fs.readFileSync(path.join(root, "app.js"), "utf8");
