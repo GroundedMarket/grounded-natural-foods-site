@@ -91,3 +91,41 @@ test("master scheduling tab badges pending requests and notifies in-tab", () => 
   const css = fs.readFileSync(path.join(root, "styles.css"), "utf8");
   assert.match(css, /\.portal-tab-badge/);
 });
+
+test("master scheduling puts pending pickup requests beside time off", () => {
+  const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const board = app.slice(
+    app.indexOf("const pendingTimeOff"),
+    app.indexOf("html += shiftSwapSectionHTML")
+  );
+  assert.match(board, /schedule-request-boards/);
+  assert.match(board, /Time Off Requests/);
+  assert.match(board, /pickupRequestsSectionHTML\(\)/);
+  assert.ok(board.indexOf("Time Off Requests") < board.indexOf("pickupRequestsSectionHTML()"));
+
+  const section = app.slice(
+    app.indexOf("function pickupRequestsSectionHTML("),
+    app.indexOf("function shiftSwapSectionHTML(")
+  );
+  assert.match(section, /Pickup Requests/);
+  assert.match(section, /pendingPickupRequests\(\)/);
+  assert.match(section, /pickupRequestCardHTML/);
+  assert.match(app, /function pickupRequestCardHTML\(/);
+  const card = app.slice(
+    app.indexOf("function pickupRequestCardHTML("),
+    app.indexOf("function pickupRequestsSectionHTML(")
+  );
+  assert.match(card, /pickupShiftWhenLabel\(r\)/);
+  assert.match(card, /timeOffSubmittedHTML\(r\)/);
+  assert.match(card, /respondShiftSwapAsMaster\('\$\{r.id\}',true\)/);
+  assert.match(card, /respondShiftSwapAsMaster\('\$\{r.id\}',false\)/);
+
+  const swaps = app.slice(
+    app.indexOf("function shiftSwapSectionHTML("),
+    app.indexOf("function myTimeOffListHTML(")
+  );
+  assert.match(swaps, /!isOpenShiftPickup\(r\) \|\| r\.status !== "pending_master"/);
+
+  const css = fs.readFileSync(path.join(root, "styles.css"), "utf8");
+  assert.match(css, /\.schedule-request-boards/);
+});
