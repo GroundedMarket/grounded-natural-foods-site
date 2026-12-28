@@ -676,6 +676,73 @@ function bindChatMessagesCollection() {
     (err) => console.error("Chat listener failed:", err)
   );
 }
+// Same "added since page load" pattern as chat: skip the first snapshot so
+// existing pending requests do not fire a notification, then alert master
+// when a pickup, swap, or time-off request actually needs a decision.
+let timeOffLoadedOnce = false;
+let shiftSwapsLoadedOnce = false;
+function bindTimeOffRequestsCollection() {
+  fsdb.collection("timeOffRequests").onSnapshot(
+    (snap) => {
+      const previousById = {};
+      db.timeOffRequests.forEach((r) => {
+        previousById[r.id] = r;
+      });
+      db.timeOffRequests = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      failedFirestoreListeners.delete("timeOffRequests");
+      loadedRecordCollections.add("timeOffRequests");
+      if (timeOffLoadedOnce) {
+        snap.docChanges().forEach((change) => {
+          if (change.type !== "added") return;
+          const req = { id: change.doc.id, ...change.doc.data() };
+          if (previousById[req.id]) return;
+          handleNewTimeOffRequest(req);
+        });
+      } else {
+        timeOffLoadedOnce = true;
+      }
+      afterFirestoreUpdate();
+    },
+    (err) => {
+      console.error("timeOffRequests listener failed:", err);
+      failedFirestoreListeners.add("timeOffRequests");
+      afterFirestoreUpdate();
+    }
+  );
+}
+function bindShiftSwapsCollection() {
+  fsdb.collection("shiftSwaps").onSnapshot(
+    (snap) => {
+      const previousById = {};
+      db.shiftSwaps.forEach((r) => {
+        previousById[r.id] = r;
+      });
+      db.shiftSwaps = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      failedFirestoreListeners.delete("shiftSwaps");
+      loadedRecordCollections.add("shiftSwaps");
+      if (shiftSwapsLoadedOnce) {
+        snap.docChanges().forEach((change) => {
+          const req = { id: change.doc.id, ...change.doc.data() };
+          const prev = previousById[req.id];
+          if (change.type === "added") {
+            if (prev) return;
+            handleShiftSwapForMasterNotice(req, null);
+          } else if (change.type === "modified") {
+            handleShiftSwapForMasterNotice(req, prev || null);
+          }
+        });
+      } else {
+        shiftSwapsLoadedOnce = true;
+      }
+      afterFirestoreUpdate();
+    },
+    (err) => {
+      console.error("shiftSwaps listener failed:", err);
+      failedFirestoreListeners.add("shiftSwaps");
+      afterFirestoreUpdate();
+    }
+  );
+}
 // Fires for a genuinely new order: a local (in-tab) notification if
 // permission's been granted, and an auto-print IF this specific device has
 // a printer IP configured (see printerSetupHTML) — deliberately local to
@@ -1891,9 +1958,7 @@ function initFirebaseSync() {
     "timeOffRequests",
     (d) => d.list
   );
-  bindRecordCollection("timeOffRequests", (arr) => {
-    db.timeOffRequests = arr;
-  });
+  bindTimeOffRequestsCollection();
   migrateRecordCollectionIfNeeded("chatMessages", "chat", (d) => d.list);
   bindChatMessagesCollection();
   bindRecordCollection("siteEdits", (arr) => {
@@ -1934,9 +1999,7 @@ function initFirebaseSync() {
   });
   bindOrdersCollection();
   setInterval(reloadIfNewBuild, 5 * 60 * 1000);
-  bindRecordCollection("shiftSwaps", (arr) => {
-    db.shiftSwaps = arr;
-  });
+  bindShiftSwapsCollection();
   bindRecordCollection("coffeeItems", (arr) => {
     db.coffeeItems = arr;
   });
@@ -2049,10 +2112,14 @@ function afterFirestoreUpdate() {
       if (el) el.textContent = emp.name;
     }
   }
-  if (session && !session.isMaster && document.getElementById("portal-tabs")) {
-    const showTurkeys = typeof canSeeTurkeys === "function" && canSeeTurkeys();
-    const hasTurkeys = !!document.querySelector('.portal-tab[data-tab="Turkeys"]');
-    if (showTurkeys !== hasTurkeys) renderPortalTabs();
+  if (session && document.getElementById("portal-tabs")) {
+    if (session.isMaster) {
+      renderPortalTabs();
+    } else {
+      const showTurkeys = typeof canSeeTurkeys === "function" && canSeeTurkeys();
+      const hasTurkeys = !!document.querySelector('.portal-tab[data-tab="Turkeys"]');
+      if (showTurkeys !== hasTurkeys) renderPortalTabs();
+    }
   }
   ensureTurkeyPortal();
   if (!document.getElementById("view-public").classList.contains("hidden")) {
@@ -4812,13 +4879,19 @@ function renderPortalTabs() {
       tabs.unshift("Turkeys");
     }
   }
+  const pendingScheduling = pendingSchedulingRequestCount();
   document.getElementById("portal-tabs").innerHTML = tabs
-    .map(
-      (t) =>
-        `<button class="portal-tab ${
-          t === activeTab ? "active" : ""
-        }" data-tab="${t}">${t}</button>`
-    )
+    .map((t) => {
+      const badge =
+        t === "Scheduling" && pendingScheduling
+          ? ` <span class="portal-tab-badge" aria-label="${pendingScheduling} pending scheduling request${
+              pendingScheduling === 1 ? "" : "s"
+            }">${pendingScheduling}</span>`
+          : "";
+      return `<button class="portal-tab ${
+        t === activeTab ? "active" : ""
+      }" data-tab="${t}">${t}${badge}</button>`;
+    })
     .join("");
 }
 
@@ -10394,7 +10467,7 @@ function scheduleHTML() {
     return html;
   }
   if (session.isMaster) {
-    let html = `<label class="weekend-toggle"><input type="checkbox" ${
+    let html = `${chatNotifPermissionHTML()}<label class="weekend-toggle"><input type="checkbox" ${
       db.settings.showSunSchedule ? "checked" : ""
     } onchange="db.settings.showSunSchedule=this.checked;renderPortalBody()"> Show SUN (Sundays)</label>`;
     // Only still-unapproved requests live above the schedule. Approving
@@ -10505,10 +10578,8 @@ function scheduleHTML() {
 /* ============================================================
    OPEN SHIFTS — shifts posted with no employee attached, that any employee
    can request to pick up; master approves or denies exactly like a Time
-   Off or Shift Swap request. Deliberately built on top of the EXISTING
-   scheduleShifts and shiftSwaps collections (both already fully
-   read/writable under the deployed rules) instead of a new collection, so
-   none of this needs a Firestore rules or Cloud Functions deploy:
+   Off or Shift Swap request. Built on top of the EXISTING scheduleShifts
+   and shiftSwaps collections instead of a new collection:
      - An open shift "slot" is just a normal scheduleShifts doc, stored
        under a reserved pseudo employee id ("OPEN" + random) instead of a
        real one — master already has unrestricted read/write on this
@@ -10774,7 +10845,7 @@ function requestOpenShift(weekKey, pseudoId, dayKey) {
     .collection("shiftSwaps")
     .doc(id)
     .set(req)
-    .catch((err) => console.error("Save open shift request failed:", err));
+    .catch((err) => rejectShiftSwapWrite(id, err));
   renderPortalBody();
 }
 
@@ -11125,7 +11196,7 @@ function submitShiftSwap() {
     .collection("shiftSwaps")
     .doc(id)
     .set(req)
-    .catch((err) => console.error("Save shift swap failed:", err));
+    .catch((err) => rejectShiftSwapWrite(id, err));
   swapFlowState = null;
   closeModal();
   renderPortalBody();
@@ -11143,6 +11214,11 @@ function respondShiftSwapAsEmployee(id, approve) {
     prompt(
       `Add a comment for this ${approve ? "approval" : "denial"} (optional):`
     ) || "";
+  const previous = {
+    status: r.status,
+    targetComment: r.targetComment,
+    keyholderConflict: r.keyholderConflict,
+  };
   r.targetComment = comment;
   if (!approve) {
     r.status = "denied_by_employee";
@@ -11175,7 +11251,17 @@ function respondShiftSwapAsEmployee(id, approve) {
       targetComment: r.targetComment,
       keyholderConflict: r.keyholderConflict,
     })
-    .catch((err) => console.error("Update shift swap failed:", err));
+    .catch((err) => {
+      console.error("Update shift swap failed:", err);
+      const current = db.shiftSwaps.find((x) => x.id === id);
+      if (current) {
+        current.status = previous.status;
+        current.targetComment = previous.targetComment;
+        current.keyholderConflict = previous.keyholderConflict;
+      }
+      alert("Couldn't save this response — please try again.");
+      renderPortalBody();
+    });
   renderPortalBody();
 }
 // Master has final say. Approving actually changes the schedule; denying
@@ -12227,6 +12313,18 @@ function rejectTimeOffWrite(id, err) {
   );
   renderPortalBody();
 }
+function rejectShiftSwapWrite(id, err) {
+  console.error("Save shift request failed:", err);
+  db.shiftSwaps = db.shiftSwaps.filter((r) => r.id !== id);
+  const denied =
+    err && (err.code === "permission-denied" || err.code === "permission_denied");
+  alert(
+    denied
+      ? "Couldn't save this request. Reload the page and try again. If it still fails, talk to Christy directly."
+      : "Couldn't save this shift request — please try again."
+  );
+  renderPortalBody();
+}
 function submitTimeOff() {
   const startDate = document.getElementById("to-start-date").value;
   let endDate = document.getElementById("to-end-date").value || startDate;
@@ -12512,6 +12610,42 @@ function handleNewChatMessage(m) {
   } catch (err) {
     console.error("Notification failed:", err);
   }
+}
+function pendingSchedulingRequestCount() {
+  if (!session || !session.isMaster) return 0;
+  const timeOff = visibleTimeOffRequests().filter((r) => r.status === "pending").length;
+  const swaps = db.shiftSwaps.filter((r) => r.status === "pending_master").length;
+  return timeOff + swaps;
+}
+function employeeNameById(id) {
+  const emp = db.employees.find((e) => e.id === id);
+  return emp && emp.name ? emp.name : "An employee";
+}
+function notifyMasterScheduling(title, body) {
+  if (!session || !session.isMaster) return;
+  if (typeof Notification === "undefined" || Notification.permission !== "granted")
+    return;
+  try {
+    new Notification(title, { body });
+  } catch (err) {
+    console.error("Notification failed:", err);
+  }
+}
+function handleNewTimeOffRequest(r) {
+  if (!r || r.status !== "pending" || isAbsenceRecord(r) || r.deleted) return;
+  notifyMasterScheduling(
+    "Time off request",
+    `${employeeNameById(r.employeeId)} requested time off`
+  );
+}
+function handleShiftSwapForMasterNotice(r, previous) {
+  if (!r || r.status !== "pending_master") return;
+  if (previous && previous.status === "pending_master") return;
+  const who = employeeNameById(r.requesterId);
+  const body = isOpenShiftId(r.targetId)
+    ? `${who} requested an open shift`
+    : `${who} has a shift swap waiting for approval`;
+  notifyMasterScheduling("Scheduling request", body);
 }
 
 // ---- "Site Edits" checklist, tucked under the Chat tab ----

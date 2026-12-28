@@ -203,6 +203,7 @@ body.dark-mode .portal-sticky{ background:linear-gradient(180deg,rgba(255,255,25
 .portal-tab{ color:rgba(43,34,22,.75); font-family:var(--font-mono); font-size:13.5px; border-radius:3px 3px 0 0; }
 body.dark-mode .portal-tab{ color:rgba(241,226,196,.75); }
 .portal-tab.active{ background:var(--cream); color:var(--green-deep); font-weight:400; box-shadow:0 -2px 0 var(--terracotta) inset; }
+.portal-tab-badge{ font-family:var(--font-mono); }
 .portal-user{ font-family:var(--font-mono); }
 .icon-btn{ border-radius:3px; }
 .icon-btn.ghost{ background:rgba(251,246,232,.4); color:#2b2216; border:1.5px dashed rgba(43,34,22,.45); }

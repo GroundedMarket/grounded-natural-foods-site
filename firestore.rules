@@ -353,10 +353,41 @@ service cloud.firestore {
         && employeeTimeOffCreateOk();
       allow update: if isMaster();
     }
+    // Pickup and swap requests store the filer as requesterId (not
+    // employeeId). Master has no employeeId claim, so that branch is
+    // separate — reading a missing claim would deny the whole create.
+    function employeeShiftSwapCreateOk() {
+      return isStaff()
+        && request.auth.token.keys().hasAny(['employeeId'])
+        && request.auth.token.employeeId is string
+        && request.resource.data.requesterId == request.auth.token.employeeId
+        && request.resource.data.requesterId is string
+        && request.resource.data.targetId is string
+        && request.resource.data.kind in ['trade', 'transfer']
+        && request.resource.data.status in ['pending_employee', 'pending_master'];
+    }
+    // The other employee may only accept or decline a swap aimed at them
+    // while it is still waiting on their response. They cannot rewrite
+    // who asked, which shifts, or skip ahead to an approved schedule change.
+    function targetEmployeeShiftSwapRespondOk() {
+      return isStaff()
+        && request.auth.token.keys().hasAny(['employeeId'])
+        && request.auth.token.employeeId is string
+        && resource.data.targetId == request.auth.token.employeeId
+        && resource.data.status == 'pending_employee'
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'targetComment', 'keyholderConflict'])
+        && request.resource.data.status in ['pending_master', 'denied_by_employee']
+        && request.resource.data.requesterId == resource.data.requesterId
+        && request.resource.data.targetId == resource.data.targetId
+        && request.resource.data.kind == resource.data.kind;
+    }
     match /shiftSwaps/{id}       {
       allow read: if isStaff();
-      allow create: if isStaff() && request.resource.data.employeeId == request.auth.token.employeeId;
+      allow create: if isMaster();
+      allow create: if employeeShiftSwapCreateOk();
       allow update: if isMaster();
+      allow update: if targetEmployeeShiftSwapRespondOk();
     }
     match /publishedWeeks/{id}   { allow read: if isStaff(); allow write: if isMaster(); }
     match /recipeBinders/{id}    { allow read: if isStaff(); allow write: if isMaster(); }
