@@ -68,6 +68,9 @@ input{width:100%;padding:11px;font:inherit;border:1px solid var(--tan);border-ra
 .btn{width:100%;margin-top:20px;background:var(--red);color:#fff;border:0;border-radius:8px;padding:14px;font:700 18px Lora,serif;cursor:pointer}
 .btn:disabled{opacity:.6;cursor:wait}
 .x{position:absolute;top:8px;right:14px;background:none;border:0;font-size:28px;cursor:pointer;color:var(--brown)}
+.closed-panel{max-width:640px;margin:48px auto;padding:36px 28px;background:#fffaf2;border:1px solid var(--tan);border-top:8px solid var(--red);border-radius:10px;text-align:center}
+.closed-panel h1{font-family:"Great Vibes",cursive;font-weight:400;color:var(--red);font-size:56px;margin:0 0 12px;line-height:1.1}
+.closed-panel a{color:var(--red);font-weight:700}
 .wobble{transform-origin:50% 95%;animation:wobble 1.6s ease-in-out infinite}
 @keyframes wobble{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
 @media (prefers-reduced-motion:reduce){.wobble{animation:none}}

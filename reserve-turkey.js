@@ -1,6 +1,12 @@
 /* Public Christmas reservation page.
    Reads turkeyInventory only. Names and phones are written on create and
-   are never read back here. Nothing is emailed or texted. */
+   are never read back here. Nothing is emailed or texted.
+
+   PUBLIC_TURKEY_RESERVATIONS_OPEN: set false after the season so a cached
+   copy of the old form cannot submit. Flip back to true next season and
+   restore the reservation markup in reserve-turkey.html. Staff Turkeys
+   tab does not use this file. */
+const PUBLIC_TURKEY_RESERVATIONS_OPEN = false;
 const firebaseConfig = {
   apiKey: "AIzaSyCYd08eJkPenGNUkVuRC2ozfe5nTfTye1I",
   authDomain: "groundedmarket-86e50.firebaseapp.com",
@@ -14,6 +20,27 @@ let turkeyBirds = [];
 let turkeyLive = false;
 let openBirdId = "";
 
+function showClosedPublicTurkeyReservations() {
+  document.title = "Christmas Turkey Reservations Closed | Grounded Natural Foods";
+  document.querySelectorAll("section, .hero, .marys-mark, .divider, .modal").forEach((el) => {
+    el.remove();
+  });
+  const panel = document.createElement("section");
+  panel.className = "closed-panel";
+  panel.innerHTML =
+    "<h1>Reservations closed</h1>" +
+    "<p>Online Christmas turkey reservations are closed for the season.</p>" +
+    "<p>Questions about an existing order? Call the store at " +
+    '<a href="tel:8124824060">(812) 482-4060</a>.</p>' +
+    '<p><a href="index.html">Back to the market</a></p>';
+  const header = document.querySelector("header");
+  if (header && header.parentNode) header.parentNode.insertBefore(panel, header.nextSibling);
+  else document.body.insertBefore(panel, document.body.firstChild);
+}
+
+if (!PUBLIC_TURKEY_RESERVATIONS_OPEN) {
+  showClosedPublicTurkeyReservations();
+} else {
 const dateInput = document.getElementById("reserve-date");
 dateInput.min = turkeyTodayISO();
 dateInput.max = TURKEY_PICKUP_DEADLINE;
@@ -215,3 +242,4 @@ firebase
     console.error("Anonymous sign-in failed:", error);
     setBirds(TURKEY_SEED, false);
   });
+}

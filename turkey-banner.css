@@ -1,9 +1,9 @@
 /* ==========================================================
    Christmas turkey reservation banner (temporary).
 
-   Take down: set TURKEY_BANNER_ENABLED to false in turkey-banner.js,
-   or delete this file, turkey-banner.js, assets/christmas-turkey-banner.webp,
-   reserve-turkey.html, and the TURKEY BANNER block in index.html.
+   Take down: set TURKEY_BANNER_ENABLED to false in turkey-banner.js
+   and leave the homepage banner markup out of index.html.
+   Keep turkey-catalog.js and turkey-portal.js for the staff Turkeys tab.
 
    Swap the reservation URL on the href of #turkey-banner in index.html.
    Palette: cream #ece9df, tan #c49a6c, cherry #a8000f.

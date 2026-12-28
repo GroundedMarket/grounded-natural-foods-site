@@ -20,7 +20,6 @@
 <link rel="stylesheet" href="ledger.css?v=7">
 <link rel="stylesheet" href="closure.css?v=2">
 <link rel="stylesheet" href="newspaper.css?v=7">
-<link rel="stylesheet" href="turkey-banner.css?v=3">
 <!-- Firebase: live shared data store (Firestore) + photo uploads (Storage) -->
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -78,30 +77,21 @@
   </header>
 
   <!--
-    HOLIDAY BANNERS (temporary). Turkey reservation promo, then Christmas hams.
-    Turkey take down: set TURKEY_BANNER_ENABLED to false in turkey-banner.js,
-    or delete the turkey link plus turkey-banner.css, turkey-banner.js,
-    assets/christmas-turkey-banner.webp, assets/turkey-banner.webp, reserve-turkey.html, reserve-turkey.css,
-    reserve-turkey.js, turkey-catalog.js, and turkey-portal.js.
-    Ham take down: remove the ham figure and assets/christmas-hams-banner.webp.
-    Reservation page: reserve-turkey.html (turkey href below). The ham banner
-    is not a link; there is no ham reservation page.
+    HOLIDAY BANNERS are off for the public after Christmas.
+    turkey-banner.css, turkey-banner.js, the ham and turkey artwork, and
+    the reservation scripts stay in the repo so next season is a restore,
+    not a rebuild. Staff still use turkey-catalog.js and turkey-portal.js.
+
+    To put the public promos back:
+    1. Link turkey-banner.css in the head again.
+    2. Paste the holiday-banners block (turkey link + ham figure) back here,
+       then load turkey-banner.js and set TURKEY_BANNER_ENABLED to true.
+    3. Restore the reservation form in reserve-turkey.html from git history
+       (the last open version) and set PUBLIC_TURKEY_RESERVATIONS_OPEN to
+       true in reserve-turkey.js.
+    Do not delete turkey-catalog.js or turkey-portal.js; the staff Turkeys
+    tab needs them, including orders kept after pickup.
   -->
-  <div class="holiday-banners">
-  <a id="turkey-banner" class="turkey-banner" href="reserve-turkey.html">
-    <span class="turkey-banner-artwrap">
-      <img class="turkey-banner-art" src="assets/christmas-turkey-banner.webp?v=1" alt="" width="1280" height="720" fetchpriority="high" decoding="async">
-    </span>
-    <span class="turkey-banner-copy">
-      <span class="turkey-sr">Reserve Your Christmas Turkey</span>
-      <span class="turkey-cta">Reserve Now</span>
-    </span>
-  </a>
-  <figure class="ham-banner">
-    <img class="ham-banner-art" src="assets/christmas-hams-banner.webp?v=1" alt="Christmas hams at Grounded Market: Gogel Pastures Uncured Smoked Boneless Ham $5.99/lb (local), Tender Belly Uncured Spiral Cut Ham $9.99/lb, Boar's Head Spiral Cut Ham $10.99/lb, Boar's Head Sweet Slice Ham $9.99/lb, Boar's Head SmokeMaster Ham $9.99/lb." width="1600" height="900" decoding="async">
-  </figure>
-  </div>
-  <script src="turkey-banner.js?v=2"></script>
 
   <!-- "Front page" layer: masthead (above) + the lead story below, torn away on
        scroll to reveal the Weekly Deli section underneath. Populated by

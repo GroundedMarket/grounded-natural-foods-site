@@ -67,7 +67,7 @@ test("Thanksgiving bookmark uses the live wobble turkey once, not repeated bands
   assert.match(html, /A day to<br>give thanks/);
   assert.match(html, /STORE<\/small>CLOSED/);
   assert.equal(html.includes("aria-hidden=\"true\""), true);
-  const live = fs.readFileSync("reserve-turkey.html", "utf8");
+  const live = fs.readFileSync("store-closures.js", "utf8");
   const start = live.indexOf('<svg class="wobble"');
   const end = live.indexOf("</svg>", start);
   const livePaths = live.slice(start, end).match(/d="[^"]+"/g);
