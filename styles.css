@@ -607,8 +607,10 @@ body.modal-open{ overflow:hidden; }
   .market-loading-apple{ animation:none; transform:rotate(-6deg); }
 }
 
-/* Schedule print/PDF. Landscape letter, one page. The sheet is hidden on
-   screen; .measuring shows it only long enough to compute a zoom. */
+/* Schedule print/PDF. Landscape letter, one page. The printed grid keeps
+   the on-screen Weekly Schedule look; hours totals and edit controls stay
+   off the page. The sheet is hidden on screen; .measuring shows it only
+   long enough to place holiday art and compute a zoom. */
 @page schedule-sheet{
   size:letter landscape;
   margin:0.35in;
@@ -623,87 +625,77 @@ body.modal-open{ overflow:hidden; }
   visibility:hidden;
   pointer-events:none;
 }
+#print-schedule-container,
+#print-schedule-container *{
+  -webkit-print-color-adjust:exact;
+  print-color-adjust:exact;
+}
+#print-schedule-container{
+  --cream:#f4ecd8;
+  --parchment:#efe4c8;
+  --paper:#fbf6e8;
+  --ink:#2b2216;
+  --ink-soft:#5a4b33;
+  --green-deep:#3d5233;
+  --green-moss:#6b7f50;
+  --green-pale:#d9dcb8;
+  --brown:#5a3d22;
+  --brown-light:#8c6a40;
+  --terracotta:#a8402a;
+  --gold:#c79a4b;
+  --red-flag:#a8402a;
+  --line:rgba(76,60,30,.18);
+  --font-mono:"JetBrains Mono",ui-monospace,monospace;
+  color:var(--ink);
+  background:#fff;
+}
 #print-schedule-container h2{
   font-family:var(--font-display);
-  font-size:15px;
+  font-size:20px;
   line-height:1.2;
-  margin:0 0 6px;
-  color:#1a1a1a;
+  margin:0 0 8px;
+  color:var(--green-deep);
 }
 #print-schedule-container .week-label{ display:none; }
 #print-schedule-container .week-box{
-  background:#fff !important;
-  background-image:none !important;
-  border:none;
-  box-shadow:none;
-  padding:0;
   margin:0;
-  border-radius:0;
+  box-shadow:none;
 }
 #print-schedule-container .sched-scroll{ overflow:visible; }
 #print-schedule-container .sched-grid{
   min-width:0 !important;
   width:100% !important;
-  grid-template-columns:88px repeat(6,minmax(0,1fr)) !important;
-  gap:0;
-  border-top:1px solid #555;
-  border-left:1px solid #555;
-  background:#fff;
-}
-#print-schedule-container .sched-grid.with-sun{
-  grid-template-columns:78px repeat(7,minmax(0,1fr)) !important;
-}
-#print-schedule-container .sched-head,
-#print-schedule-container .sched-name,
-#print-schedule-container .sched-cell,
-#print-schedule-container .sched-role-row{
-  padding:2px 3px !important;
-  font-size:9px !important;
-  line-height:1.15;
-  min-height:0 !important;
-  border-radius:0;
-  box-shadow:none;
-  border-right:1px solid #555;
-  border-bottom:1px solid #555;
-  box-sizing:border-box;
-  color:#1a1a1a;
-  -webkit-print-color-adjust:exact;
-  print-color-adjust:exact;
-}
-#print-schedule-container .sched-role-row{
-  background:#e6dcc8 !important;
-  font-weight:600;
-}
-#print-schedule-container .sched-role-label{ color:#1a1a1a; }
-#print-schedule-container .week-box .sched-grid > .sched-head{
-  min-height:0;
-  background:#f4efe4 !important;
 }
 #print-schedule-container .sched-grid > .sched-head:first-child,
 #print-schedule-container .sched-grid > .sched-name,
-#print-schedule-container .sched-role-label{
+#print-schedule-container .sched-role-label,
+#print-schedule-container .week-box .sched-grid > .sched-head:first-child,
+#print-schedule-container .week-box .sched-grid > .sched-name{
   position:static;
   box-shadow:none;
 }
-#print-schedule-container .sched-name{ font-size:10px !important; background:#fff !important; }
-#print-schedule-container .sched-cell{ background:#fff !important; }
-#print-schedule-container .sched-name.print-shade,
-#print-schedule-container .sched-cell.print-shade{ background:#eeeae2 !important; }
-#print-schedule-container .sched-cell.request{ background:#F3DACB !important; }
-#print-schedule-container .sched-cell.request.print-shade{ background:#e7cbb8 !important; }
 #print-schedule-container .magic-btn,
 #print-schedule-container .sched-note-btn,
-#print-schedule-container .crew-btn{ display:none !important; }
+#print-schedule-container .crew-btn,
+#print-schedule-container .sched-hours-label,
+#print-schedule-container .sched-keyholder{ display:none !important; }
+#print-schedule-container .sched-cell{ cursor:default; }
 #print-schedule-container .sched-note-inline,
 #print-schedule-container .sched-unavail-text,
-#print-schedule-container .open-shift-time{ font-size:8px; white-space:normal; }
-#print-schedule-container .sched-open-tag{ font-size:12px; }
+#print-schedule-container .open-shift-time{ white-space:normal; }
 #print-schedule-container .closure-art,
 #print-schedule-container .closure-wash{
   position:absolute;
 }
+#print-schedule-container .closure-art{ background:transparent !important; }
+#print-schedule-container .closure-turkey .wobble{ animation:none; }
 @media print{
-  body.printing-schedule{ page:schedule-sheet; background:#fff !important; }
+  body.printing-schedule{
+    page:schedule-sheet;
+    background:#fff !important;
+    -webkit-print-color-adjust:exact;
+    print-color-adjust:exact;
+  }
   /* visibility, not display:none. Chromium cancels window.print() when the
      clicked control is display:none in the print stylesheet. */
   body.printing-schedule > *:not(#print-schedule-container){
