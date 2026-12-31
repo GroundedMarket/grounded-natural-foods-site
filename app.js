@@ -10462,7 +10462,7 @@ function scheduleHTML() {
         showToday: scheduleWeekOffset !== 0,
       })}
       <div style="margin:10px 0">
-        <button class="btn small outline" onclick="printSchedule()">🖨️ Print Schedule</button>
+        <button class="btn small outline" onclick="printSchedule();">🖨️ Print Schedule</button>
       </div>`;
     html += weekBoxHTML(weekKey, monday);
     return html;
@@ -10535,7 +10535,7 @@ function scheduleHTML() {
         }" onclick="toggleWeekPublished('${weekKey}')">${
       published ? "✓ Published — Unpublish" : "📢 Publish This Week"
     }</button>
-        <button class="btn small outline" onclick="printSchedule()">🖨️ Print Schedule</button>
+        <button class="btn small outline" onclick="printSchedule();">🖨️ Print Schedule</button>
       </div>`;
     html += weekBoxHTML(weekKey, monday);
     html += openShiftsAdminHTML(weekKey, monday);
@@ -10568,7 +10568,7 @@ function scheduleHTML() {
       })}
       <div style="margin:10px 0">
         <button class="btn small outline" onclick="exportMyScheduleICS()">📅 Add My Shifts to Calendar</button>
-        <button class="btn small outline" onclick="printSchedule()">🖨️ Print Schedule</button>
+        <button class="btn small outline" onclick="printSchedule();">🖨️ Print Schedule</button>
       </div>
       ${weekBoxHTML(weekKey, monday)}`,
     openShifts: () => myOpenShiftsHTML(weekKey),
@@ -12194,9 +12194,9 @@ function exportMyScheduleICS() {
 // dialog on this click. "Save as PDF" is a destination in that dialog, so
 // this covers both print and export. Hours totals stay off the printed
 // page, since a posted copy is visible to everyone.
-// Letter landscape content box: 11in by 8.5in, minus the 0.35in page margin.
-const PRINT_PAGE_WIDTH = 10.3 * 96;
-const PRINT_PAGE_HEIGHT = 7.8 * 96;
+// Letter portrait content box: 8.5in by 11in, minus the 0.35in page margin.
+const PRINT_PAGE_WIDTH = 7.8 * 96;
+const PRINT_PAGE_HEIGHT = 10.3 * 96;
 function fitPrintedSchedule(container) {
   const inner = container.querySelector(".print-scale");
   if (!inner) return;
@@ -12230,50 +12230,54 @@ function scheduleIsHomeScreen() {
   if (typeof window.matchMedia !== "function") return false;
   return window.matchMedia("(display-mode: standalone)").matches;
 }
-function inlineStylesheetText() {
-  let css = "";
-  Array.prototype.forEach.call(document.styleSheets, (sheet) => {
-    let rules;
-    try {
-      rules = sheet.cssRules;
-    } catch (err) {
-      return;
-    }
-    if (!rules) return;
-    for (let i = 0; i < rules.length; i++) css += rules[i].cssText + "\n";
-  });
-  return css;
+// iPadOS 13+ reports as MacIntel, so touch points are what separate an iPad
+// from a desktop Mac. These devices can ignore a script-driven print sheet.
+function scheduleIsAppleTouch() {
+  if (scheduleIsHomeScreen()) return true;
+  const ua = (typeof navigator !== "undefined" && navigator.userAgent) || "";
+  if (/iPad|iPhone|iPod/.test(ua)) return true;
+  return navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
 }
-function printFromHomeScreen(markup) {
-  const win = window.open("", "_blank");
-  if (!win) {
-    window.print();
-    return;
+function printPreviewToolbarHTML() {
+  return `<div class="print-toolbar">
+    <button type="button" class="btn" onclick="window.print();">Print</button>
+    <button type="button" class="btn outline" onclick="closePrintSchedule();">Back to Schedule</button>
+  </div>`;
+}
+function closePrintSchedule() {
+  const container = document.getElementById("print-schedule-container");
+  if (container) {
+    container.classList.remove("print-preview-open");
+    container.innerHTML = "";
   }
-  win.document.open();
-  win.document.write(
-    `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Weekly Schedule</title><style>${inlineStylesheetText()}html,body{margin:0;background:#fff;}#print-schedule-container{display:block !important;visibility:visible !important;position:static !important;width:auto !important;}</style></head><body class="printing-schedule"><div id="print-schedule-container">${markup}</div></body></html>`
-  );
-  win.document.close();
-  win.print();
+  document.body.classList.remove("printing-schedule");
+  document.body.classList.remove("print-preview-open");
+}
+function openPrintPreview(container) {
+  container.classList.add("print-preview-open");
+  document.body.classList.add("print-preview-open");
+  container.style.height = "";
+  container.style.overflow = "auto";
+  placeClosureLanes();
 }
 function printSchedule() {
   const monday = addDays(startOfWeekMonday(new Date()), scheduleWeekOffset * 7);
   const weekKey = weekKeyOf(monday);
   const gridHTML = weekBoxHTML(weekKey, monday, true);
   const container = document.getElementById("print-schedule-container");
-  container.innerHTML = `<div class="print-scale"><h2>${fmtWeekRange(
+  const appleTouch = scheduleIsAppleTouch();
+  container.innerHTML = `${appleTouch ? printPreviewToolbarHTML() : ""}<div class="print-scale"><h2>${fmtWeekRange(
     monday
   )}</h2>${gridHTML}</div>`;
   document.body.classList.add("printing-schedule");
   fitPrintedSchedule(container);
-  // iPad Safari shows the print sheet only while this tap is still the user
-  // activation. Focusing the sheet blurs the button (the sheet is
-  // display:none on screen) and WebKit drops the tap, so print() is next,
-  // with no focus, timer, or frame in between. A Home Screen icon has no
-  // print sheet at all; that case opens a Safari window and prints there.
-  if (scheduleIsHomeScreen()) {
-    printFromHomeScreen(container.innerHTML);
+  // Home Screen / iPadOS can ignore window.print() and, in standalone mode,
+  // opening a blank window replaces the portal with a bare print page and
+  // no way back. Show the printable week with Print and Back to Schedule.
+  // Print calls window.print() from that later tap. Desktop still prints
+  // immediately from this click.
+  if (appleTouch) {
+    openPrintPreview(container);
     return;
   }
   window.print();

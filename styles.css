@@ -607,12 +607,13 @@ body.modal-open{ overflow:hidden; }
   .market-loading-apple{ animation:none; transform:rotate(-6deg); }
 }
 
-/* Schedule print/PDF. Landscape letter, one page. The printed grid keeps
+/* Schedule print/PDF. Portrait letter, one page. The printed grid keeps
    the on-screen Weekly Schedule look; hours totals and edit controls stay
-   off the page. The sheet is hidden on screen; .measuring shows it only
-   long enough to place holiday art and compute a zoom. */
+   off the page. Fonts and padding tighten so a full Kitchen and Floor
+   week fits the narrower portrait sheet. The sheet is hidden on screen;
+   .measuring shows it only long enough to place holiday art and zoom. */
 @page schedule-sheet{
-  size:letter landscape;
+  size:letter portrait;
   margin:0.35in;
 }
 #print-schedule-container{ display:none; }
@@ -621,7 +622,7 @@ body.modal-open{ overflow:hidden; }
   position:absolute;
   left:0;
   top:0;
-  width:10.3in;
+  width:7.8in;
   visibility:hidden;
   pointer-events:none;
 }
@@ -651,21 +652,54 @@ body.modal-open{ overflow:hidden; }
 }
 #print-schedule-container h2{
   font-family:var(--font-display);
-  font-size:20px;
+  font-size:16px;
   line-height:1.2;
-  margin:0 0 8px;
+  margin:0 0 6px;
   color:var(--green-deep);
 }
 #print-schedule-container .week-label{ display:none; }
 #print-schedule-container .week-box{
   margin:0;
+  padding:8px;
   box-shadow:none;
 }
 #print-schedule-container .sched-scroll{ overflow:visible; }
 #print-schedule-container .sched-grid{
   min-width:0 !important;
   width:100% !important;
+  grid-template-columns:102px repeat(6,minmax(0,1fr)) !important;
+  gap:2px;
 }
+#print-schedule-container .sched-grid.with-sun{
+  grid-template-columns:92px repeat(7,minmax(0,1fr)) !important;
+}
+#print-schedule-container .sched-head,
+#print-schedule-container .sched-name,
+#print-schedule-container .sched-cell{
+  padding:3px 3px !important;
+  font-size:10px !important;
+  line-height:1.15;
+}
+#print-schedule-container .sched-head{
+  font-size:9px !important;
+}
+#print-schedule-container .week-box .sched-grid > .sched-head{
+  min-height:36px;
+}
+#print-schedule-container .sched-cell{
+  min-height:28px !important;
+}
+#print-schedule-container .sched-role-row{
+  font-size:10px;
+  padding:3px 2px 1px;
+}
+#print-schedule-container .sched-note-inline,
+#print-schedule-container .sched-unavail-text,
+#print-schedule-container .open-shift-time,
+#print-schedule-container .open-shift-role{
+  font-size:8px;
+}
+#print-schedule-container .sched-open-tag{ font-size:14px; }
 #print-schedule-container .sched-grid > .sched-head:first-child,
 #print-schedule-container .sched-grid > .sched-name,
 #print-schedule-container .sched-role-label,
@@ -689,7 +723,39 @@ body.modal-open{ overflow:hidden; }
 }
 #print-schedule-container .closure-art{ background:transparent !important; }
 #print-schedule-container .closure-turkey .wobble{ animation:none; }
+#print-schedule-container.print-preview-open{
+  display:block;
+  position:fixed;
+  inset:0;
+  z-index:10001;
+  overflow:auto;
+  -webkit-overflow-scrolling:touch;
+  background:#fff;
+  padding:calc(12px + env(safe-area-inset-top, 0px)) 12px calc(28px + env(safe-area-inset-bottom, 0px));
+  visibility:visible;
+}
+body.print-preview-open{ overflow:hidden; }
+.print-toolbar{
+  display:flex;
+  gap:8px;
+  align-items:center;
+  position:sticky;
+  top:0;
+  z-index:2;
+  background:#fff;
+  padding:4px 0 10px;
+}
+.print-toolbar .btn{ min-height:44px; min-width:88px; }
 @media print{
+  .print-toolbar{ display:none !important; }
+  body.print-preview-open{ overflow:visible; }
+  #print-schedule-container.print-preview-open{
+    position:static;
+    inset:auto;
+    overflow:visible;
+    padding:0;
+    z-index:auto;
+  }
   body.printing-schedule{
     page:schedule-sheet;
     background:#fff !important;
