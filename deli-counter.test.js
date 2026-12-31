@@ -572,6 +572,84 @@ test("a Boar's Head photo follows the Toast name, and a saved URL replaces it", 
   );
 });
 
+test("a Toast rename keeps the same catalog item, photo, and manual fields", () => {
+  const Photos = require("./deli-photos.js");
+  const golden = catalog().find((item) => item.toastName === "Chicken Gldn Clssc");
+  assert.ok(golden);
+  const edited = Object.assign({}, golden, {
+    displayName: "Golden Classic",
+    name: "Golden Classic",
+    displayNameCustom: true,
+    photoUrl: "",
+    iconKey: "roast-bird",
+    hiddenOnline: false,
+    meatType: "chicken",
+    meatTypeEdited: true,
+    notes: "sliced thin for sandwiches",
+  });
+  const renamed = {
+    toastItemId: golden.toastItemId,
+    sku: golden.sku,
+    toastName: "Chicken Golden Classic",
+    category: "meat",
+    lbsOnHand: 19.19,
+    pricePerLb: 11.99,
+  };
+  const next = DC.applyPosRows([edited], [renamed], { threshold: 0.25 })[0];
+  assert.equal(next.action, "update");
+  assert.equal(next.item.id, golden.id);
+  assert.equal(next.item.toastName, "Chicken Golden Classic");
+  assert.equal(next.item.displayName, "Golden Classic");
+  assert.equal(next.item.iconKey, "roast-bird");
+  assert.equal(next.item.notes, "sliced thin for sandwiches");
+  assert.equal(next.item.meatType, "chicken");
+  assert.equal(next.item.lbsOnHand, 19.19);
+  assert.equal(next.item.pricePerLb, 11.99);
+  assert.equal(next.item.inStock, true);
+  assert.equal(next.item.availability, "auto");
+  assert.match(Photos.photoFor(next.item), /assets\/deli-photos\/golden-classic\.webp\?v=8$/);
+  assert.match(
+    Photos.photoFor({
+      toastName: "Chicken Golden Classic",
+      displayName: "Golden Classic",
+      toastItemId: golden.toastItemId,
+      sku: golden.sku,
+    }),
+    /golden-classic\.webp\?v=8$/
+  );
+  assert.match(Photos.photoFor({ toastName: "Chicken Golden Classic" }), /golden-classic\.webp\?v=8$/);
+
+  const unlinked = {
+    id: "case-golden",
+    category: "meat",
+    toastName: "Chicken Gldn Clssc",
+    displayName: "Golden Classic",
+    name: "Golden Classic",
+    sku: "70232",
+    photoUrl: "https://example.com/golden.jpg",
+    hiddenOnline: true,
+    iconKey: "roast-bird",
+  };
+  const bySku = DC.applyPosRows([unlinked], [renamed], { threshold: 0.25 })[0];
+  assert.equal(bySku.action, "update");
+  assert.equal(bySku.item.id, "case-golden");
+  assert.equal(bySku.item.photoUrl, "https://example.com/golden.jpg");
+  assert.equal(bySku.item.hiddenOnline, true);
+  assert.equal(bySku.item.iconKey, "roast-bird");
+  assert.equal(bySku.item.toastItemId, golden.toastItemId);
+
+  const noSku = Object.assign({}, unlinked, { sku: "" });
+  const byName = DC.applyPosRows([noSku], [Object.assign({}, renamed, { sku: "" })], { threshold: 0.25 })[0];
+  assert.equal(byName.action, "update");
+  assert.equal(byName.item.id, "case-golden");
+  assert.equal(byName.item.photoUrl, "https://example.com/golden.jpg");
+
+  const created = DC.applyPosRows([], [renamed], { threshold: 0.25 })[0];
+  assert.equal(created.action, "create");
+  assert.equal(created.item.displayName, "Golden Classic");
+  assert.equal(DC.suggestedDisplayName("Chicken Golden Classic"), "Golden Classic");
+});
+
 test("each starter item has its own drawn icon, with a type fallback", () => {
   const buffalo = Icons.iconFor({ displayName: "Buffalo", category: "meat", meatType: "chicken" });
   const swiss = Icons.iconFor({ displayName: "Lacey Swiss", category: "cheese" });

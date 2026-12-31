@@ -75,6 +75,7 @@ var DeliCounter = (function () {
   var DISPLAY_NAMES = {
     "chicken chipotle": "Chicken Chipotle",
     "chicken gldn clssc": "Golden Classic",
+    "chicken golden classic": "Golden Classic",
     "chicken honey bbq": "Honey BBQ",
     "chicken buffalo": "Buffalo",
     "chicken everroast": "Everroast",
@@ -111,6 +112,7 @@ var DeliCounter = (function () {
     "ichiban teriyaki chicken": ["teriyaki chicken", "ichiban teriyaki"],
     "chicken chipotle": ["chipotle chicken"],
     "chicken gldn clssc": ["golden classic", "chicken golden classic"],
+    "chicken golden classic": ["golden classic", "chicken gldn clssc"],
     "chicken honey bbq": ["honey bbq chicken", "honey bbq"],
     "chicken buffalo": ["buffalo chicken"],
     "chicken everroast": ["everroast chicken"],
@@ -137,6 +139,53 @@ var DeliCounter = (function () {
       .trim()
       .toLowerCase();
   }
+
+  /* Toast names sometimes expand an abbreviation on a later export.
+     Folding those tokens lets "Chicken Gldn Clssc" meet
+     "Chicken Golden Classic" when a stable ID is missing. */
+  var NAME_ABBREV = {
+    gldn: "golden",
+    clssc: "classic",
+    rst: "roast",
+    rstbf: "roast beef",
+    brst: "breast",
+    rnd: "round",
+    roastd: "roasted",
+    natrl: "natural",
+    blck: "black",
+    montry: "monterey",
+    crmy: "creamy",
+  };
+
+  function foldName(value) {
+    return normalizeName(value)
+      .replace(/[^a-z0-9+& ]/g, " ")
+      .split(" ")
+      .filter(Boolean)
+      .map(function (word) { return NAME_ABBREV[word] || word; })
+      .join(" ");
+  }
+
+  var ALIAS_INDEX = (function () {
+    var index = {};
+    function link(from, to) {
+      var a = normalizeName(from);
+      var b = normalizeName(to);
+      if (!a || !b) return;
+      if (!index[a]) index[a] = {};
+      index[a][b] = true;
+    }
+    Object.keys(MATCH_ALIASES).forEach(function (canonical) {
+      var aliases = MATCH_ALIASES[canonical] || [];
+      link(canonical, canonical);
+      aliases.forEach(function (alias) {
+        link(canonical, alias);
+        link(alias, canonical);
+        aliases.forEach(function (other) { link(alias, other); });
+      });
+    });
+    return index;
+  })();
 
   function tidyToastName(name) {
     var s = String(name || "").replace(/\s+/g, " ").trim();
@@ -609,27 +658,36 @@ function stockMessage(onHand, requested) {
     parse: parseToastExportCsv,
   });
 
+  function addMatchKey(keys, value) {
+    var key = normalizeName(value);
+    if (key) keys[key] = true;
+    var folded = foldName(value);
+    if (folded) keys[folded] = true;
+    var aliases = ALIAS_INDEX[key];
+    if (!aliases) return;
+    Object.keys(aliases).forEach(function (alias) {
+      keys[alias] = true;
+      var foldedAlias = foldName(alias);
+      if (foldedAlias) keys[foldedAlias] = true;
+    });
+  }
+
   function matchKeysForRow(row) {
     var keys = {};
-    function add(value) {
-      var key = normalizeName(value);
-      if (key) keys[key] = true;
-    }
-    add(row.toastName);
-    add(suggestedDisplayName(row.toastName));
-    (MATCH_ALIASES[normalizeName(row.toastName)] || []).forEach(add);
+    addMatchKey(keys, row.toastName);
+    addMatchKey(keys, suggestedDisplayName(row.toastName));
+    (MATCH_ALIASES[normalizeName(row.toastName)] || []).forEach(function (alias) {
+      addMatchKey(keys, alias);
+    });
     return keys;
   }
 
   function itemMatchKeys(item) {
     var keys = {};
-    function add(value) {
-      var key = normalizeName(value);
-      if (key) keys[key] = true;
-    }
-    add(item.toastName);
-    add(item.displayName);
-    add(item.name);
+    addMatchKey(keys, item.toastName);
+    addMatchKey(keys, item.displayName);
+    addMatchKey(keys, item.name);
+    addMatchKey(keys, suggestedDisplayName(item.toastName));
     return keys;
   }
 
@@ -640,7 +698,18 @@ function stockMessage(onHand, requested) {
       if (usedIds[item.id]) continue;
       if (item.toastItemId && item.toastItemId === row.toastItemId) return item;
     }
+    var sku = String(row.sku || "").trim();
+    if (sku) {
+      var skuHits = [];
+      for (i = 0; i < counters.length; i++) {
+        var skuItem = counters[i];
+        if (usedIds[skuItem.id]) continue;
+        if (String(skuItem.sku || "").trim() === sku) skuHits.push(skuItem);
+      }
+      if (skuHits.length === 1) return skuHits[0];
+    }
     var wanted = matchKeysForRow(row);
+    var nameHits = [];
     for (i = 0; i < counters.length; i++) {
       var candidate = counters[i];
       if (usedIds[candidate.id]) continue;
@@ -648,8 +717,18 @@ function stockMessage(onHand, requested) {
       var have = itemMatchKeys(candidate);
       var key;
       for (key in wanted) {
-        if (Object.prototype.hasOwnProperty.call(wanted, key) && have[key]) return candidate;
+        if (Object.prototype.hasOwnProperty.call(wanted, key) && have[key]) {
+          nameHits.push(candidate);
+          break;
+        }
       }
+    }
+    if (nameHits.length === 1) return nameHits[0];
+    if (nameHits.length > 1) {
+      var exact = nameHits.filter(function (entry) {
+        return normalizeName(entry.toastName) === normalizeName(row.toastName);
+      });
+      if (exact.length === 1) return exact[0];
     }
     return null;
   }
