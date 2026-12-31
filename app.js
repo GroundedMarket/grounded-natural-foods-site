@@ -11688,7 +11688,7 @@ function weekBoxHTML(weekKey, monday, hideHours) {
       const shade = empIndex % 2 === 1 ? " print-shade" : "";
       const showHours = !hideHours && (session.isMaster || isSelf);
       const hoursLabel = showHours ? `<span class="sched-hours-label">${round1(weeklyHoursForEmployee(weekKey, emp.id))} hrs</span>` : "";
-      rows += `<div class="sched-name${selfClass}${shade}"><div class="sched-name-row">${session.isMaster && !hideHours ? `<button class="magic-btn" title="Fill typical schedule" onclick="magicFill('${weekKey}','${emp.id}')">🪄</button>` : ""}${emp.keyholder ? "🔑 " : ""}<span style="cursor:pointer" onclick="showProfile('${emp.id}')">${emp.name}</span></div>${hoursLabel}</div>`;
+      rows += `<div class="sched-name${selfClass}${shade}"><div class="sched-name-row">${session.isMaster && !hideHours ? `<button class="magic-btn" title="Fill typical schedule" onclick="magicFill('${weekKey}','${emp.id}')">🪄</button>` : ""}${emp.keyholder ? `<span class="sched-keyholder">🔑 </span>` : ""}<span style="cursor:pointer" onclick="showProfile('${emp.id}')">${emp.name}</span></div>${hoursLabel}</div>`;
       days.forEach((dk, i) => {
         const date = addDays(monday, i);
         const dateISO = isoDate(date);
@@ -12189,13 +12189,11 @@ function exportMyScheduleICS() {
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-// Builds a clean printable version of the currently-viewed week and opens
-// the browser print dialog on this click. "Save as PDF" is a destination
-// in that dialog, so this covers both print and export.
-// Master's printed copy never includes weekly hours totals (a physical
-// printout might be posted somewhere everyone can see it); an employee's
-// own printout was already hours-for-self-only on screen, so nothing
-// changes for them.
+// Builds a printable copy of the currently-viewed week in the same grid
+// look as the on-screen Weekly Schedule, then opens the browser print
+// dialog on this click. "Save as PDF" is a destination in that dialog, so
+// this covers both print and export. Hours totals stay off the printed
+// page, since a posted copy is visible to everyone.
 // Letter landscape content box: 11in by 8.5in, minus the 0.35in page margin.
 const PRINT_PAGE_WIDTH = 10.3 * 96;
 const PRINT_PAGE_HEIGHT = 7.8 * 96;
@@ -12207,10 +12205,12 @@ function fitPrintedSchedule(container) {
   container.style.height = "";
   container.style.overflow = "";
   container.classList.add("measuring");
+  placeClosureLanes();
   let height = inner.scrollHeight || PRINT_PAGE_HEIGHT;
   let scale = Math.min(1, PRINT_PAGE_HEIGHT / height);
   if (scale < 0.995) {
     inner.style.width = PRINT_PAGE_WIDTH / scale + "px";
+    placeClosureLanes();
     height = inner.scrollHeight || height;
     scale = Math.min(1, PRINT_PAGE_HEIGHT / height);
     inner.style.transformOrigin = "top left";
@@ -12219,6 +12219,7 @@ function fitPrintedSchedule(container) {
     container.style.overflow = "hidden";
   } else {
     inner.style.width = "100%";
+    placeClosureLanes();
   }
   container.classList.remove("measuring");
 }
@@ -12259,12 +12260,11 @@ function printFromHomeScreen(markup) {
 function printSchedule() {
   const monday = addDays(startOfWeekMonday(new Date()), scheduleWeekOffset * 7);
   const weekKey = weekKeyOf(monday);
-  const hideHours = session.isMaster;
-  const gridHTML = weekBoxHTML(weekKey, monday, hideHours);
+  const gridHTML = weekBoxHTML(weekKey, monday, true);
   const container = document.getElementById("print-schedule-container");
   container.innerHTML = `<div class="print-scale"><h2>${fmtWeekRange(
     monday
-  )} — Weekly Schedule</h2>${gridHTML}</div>`;
+  )}</h2>${gridHTML}</div>`;
   document.body.classList.add("printing-schedule");
   fitPrintedSchedule(container);
   // iPad Safari shows the print sheet only while this tap is still the user

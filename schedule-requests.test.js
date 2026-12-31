@@ -187,9 +187,9 @@ test("firestore rules reject employee time off on a published week and still let
 test("the page loads the request helper before app.js", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   assert.match(html, /schedule-requests\.js\?v=1/);
-  assert.match(html, /app\.js\?v=97/);
-  assert.match(html, /styles\.css\?v=58/);
+  assert.match(html, /app\.js\?v=98/);
+  assert.match(html, /styles\.css\?v=59/);
   const helper = html.indexOf("schedule-requests.js?v=1");
-  const app = html.indexOf("app.js?v=97");
+  const app = html.indexOf("app.js?v=98");
   assert.ok(helper > 0 && app > helper);
 });
